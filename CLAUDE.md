@@ -56,6 +56,14 @@ the "Telegram signals seen" and "Posts the bot could not read" lists. If his app
 `parse_position_screenshot` treats "Closed"/"Close price" without "Mark Price" as a close instruction; confirm with a
 real example when one appears. Never commit his screenshots or their text to this public repo.
 
+**First live results (23 Nov to 1 Dec 2026):** 9 trades copied from his posts, 3 won, -33.6 USD (-3.4%), sum -3.39R.
+He flipped long/short on ZEC seven times in four days. Causes found: (1) his screenshots usually show a position
+already in profit, so joining at the live price meant chasing a move that was over (fixed: join only within 0.5% of
+his entry, otherwise a 24 h limit order at his entry); (2) a "Close Short" screenshot closed our LONG on the same coin
+(fixed: closes match the side); (3) his calls play out within minutes, while the bot reads every 15 minutes, so speed
+is a hard limit of this setup; (4) he posts his wins, so his claimed results are not a fair record. Judge the feed
+after 30+ copied trades; if it still loses, tell Aleksandrs plainly.
+
 ## Lessons that must not be lost
 - Live bug (Nov 2026): the 200-day EXPONENTIAL average depended on how much history Yahoo returned, so it flipped
   between scans and created ~20 fake trades. Daily rules must use stable inputs and decide once per daily bar

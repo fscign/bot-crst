@@ -192,7 +192,9 @@ def parse_position_screenshot(pic: str) -> dict | None:
     sym = m.group(1) + "USDT"
     has_mark = re.search(r"mark\s?price|маркиров|цена маркировки", low)
     if not has_mark and re.search(r"\bclosed\b|close\s?price|closing\s?price|exit\s?price|цена закрытия|закрыт", low):
-        return {"action": "close", "symbol": sym}
+        cs = re.search(r"close\s?(short|long)|закрыт\w*\s?(шорт|лонг)", low)
+        side = None if not cs else ("short" if (cs.group(1) or cs.group(2)) in ("short", "шорт") else "long")
+        return {"action": "close", "symbol": sym, "side": side}         # side: only that side is closed
     side_m = re.search(r"\b(short|long|шорт|лонг)\b", low)
     lines = pic.splitlines()
     idx = next((i for i, ln in enumerate(lines)
@@ -305,8 +307,10 @@ def open_trade(state: dict, sig: dict, post: dict, cfg: dict, price: float, t: d
     if targets and (price - targets[0]) * side >= 0:
         return None, "price already past target 1"
     zone_edge = hi if side == 1 else lo
-    # copied open positions (screenshots) are joined at the live price; text signals wait for their zone
-    pending = not sig.get("market") and (price - zone_edge) * side > zone_edge * 0.003
+    # Text signals wait for their entry zone. Copied positions (screenshots) are joined at the live price only
+    # while it is within 0.5% of his entry; if the move already happened, wait at his entry price instead of
+    # chasing it (live, Nov 2026: chasing his screenshots after the move lost on most trades).
+    pending = (price - zone_edge) * side > zone_edge * (0.005 if sig.get("market") else 0.003)
     entry = zone_edge if pending else price
     stop, stop_given = sig["stop"], sig["stop"] is not None
     if not stop_given:
@@ -390,7 +394,8 @@ def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: da
     if t - post["time"] > timedelta(hours=cfg["max_signal_age_hours"]):
         log["result"] = "too old when first seen"
     elif sig["action"] == "close":
-        hits = [tr for tr in state["open"] if tr["symbol"] == sig["symbol"] and tr.get("tf") == "tg"]
+        hits = [tr for tr in state["open"] if tr["symbol"] == sig["symbol"] and tr.get("tf") == "tg"
+                and (not sig.get("side") or tr["side"] == sig["side"])]   # "Close Short" must not close a long
         for tr in hits:
             state["open"].remove(tr)
             if not tr.get("pending"):
@@ -415,7 +420,9 @@ def feed_rules_text(cfg: dict) -> list[str]:
     lines[0] = (f"Telegram signals: every signal posted in {cfg['display']} is copied into this account, as one feed "
                 f"(a coin posted in both channels opens one trade). Read at each scan, every 15 minutes. "
                 f"His signals are screenshots of his own open position: the bot reads coin, side, entry, take-profit "
-                f"and stop from the picture and joins at the live price (unless the take-profit is already passed).")
+                f"and stop from the picture. It joins at the live price only within 0.5% of his entry; otherwise it "
+                f"waits at his entry price (limit order, 24 hours). A 'Close Short' or 'Close Long' screenshot closes "
+                f"only a trade on that side.")
     return lines
 
 

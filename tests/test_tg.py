@@ -145,9 +145,23 @@ assert tg.parse_signal("Nice day" + tg.PICTURE + "a photo of the sea") is None
 PC = tg.settings({"telegram": {}}, {"channel": "pics", "fee_pct": 0.0})
 acc = paper.fresh_state(PC)
 sig = tg.parse_signal("присоединяйтесь" + tg.PICTURE + shot)
-tr, msg = tg.open_trade(acc, sig, {"id": 1, "time": T0}, {**PC, "display": "pics"}, 3020.0, T0)
-assert msg == "opened" and tr["entry"] == 3020.0 and not tr.get("pending") and tr["targets"] == [2950.0]
-assert abs(tr["stop"] - 3020 * 1.05) < 1e-6 and tr["stop_given"] is False
+tr, msg = tg.open_trade(acc, sig, {"id": 1, "time": T0}, {**PC, "display": "pics"}, 3045.0, T0)   # near his entry
+assert msg == "opened" and tr["entry"] == 3045.0 and not tr.get("pending") and tr["targets"] == [2950.0]
+assert abs(tr["stop"] - 3045 * 1.05) < 1e-6 and tr["stop_given"] is False
+tr, msg = tg.open_trade(paper.fresh_state(PC), sig, {"id": 3, "time": T0}, {**PC, "display": "pics"}, 3020.0, T0)
+assert tr["pending"] and tr["limit"] == 3050.5 and msg.startswith("limit order")   # move already done: wait at his entry
+# "Close Short" closes only shorts
+c = tg.parse_signal("" + tg.PICTURE + "ZECUSDT Filled\nClose Short Market Isolated 10x\nAvg. Price 694.53\nClosed PnL(USDT) 2,248.85")
+assert c == {"action": "close", "symbol": "ZECUSDT", "side": "short"}, c
+acc2 = paper.fresh_state(PC)
+acc2["tg_last"] = {"A": 1}
+acc2["pictures_on"] = True
+long_sig = "ZEC" + tg.PICTURE + shot.replace("ETH", "ZEC").replace("Short", "Long").replace("2,950.0/--", "3,200.0/--")
+tg.process_feed(acc2, [("A", [{"id": 2, "time": T0, "text": long_sig}])], {**PC, "display": "A"}, lambda s, k: 3050.0, T0)
+assert acc2["open"][0]["side"] == "long"
+close_short = "" + tg.PICTURE + "ZECUSDT Filled\nClose Short Market Isolated 10x\nAvg. Price 3050\nClosed PnL(USDT) 10"
+tg.process_feed(acc2, [("A", [{"id": 3, "time": T0, "text": close_short}])], {**PC, "display": "A"}, lambda s, k: 3050.0, T0)
+assert len(acc2["open"]) == 1 and acc2["signals"][-1]["result"] == "nothing open to close"
 tr, msg = tg.open_trade(paper.fresh_state(PC), sig, {"id": 2, "time": T0}, {**PC, "display": "pics"}, 2940.0, T0)
 assert tr is None and msg == "price already past target 1"
 
