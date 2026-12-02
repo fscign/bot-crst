@@ -205,4 +205,10 @@ tg.process_feed(acc4, [("IZ 1h", [{"id": 2, "time": T0, "text": iz}]), ("IZ 4h",
                 {**PC, "display": "x", "groups": {}}, lambda s, k: 70.0, T0)
 assert [t["rule"] for t in acc4["open"]] == ["IZ 1h post 2", "IZ 4h post 3"]
 
+# thousands written with spaces (BTC)
+b = tg.parse_signal("🔴 ШОРТ · BTCUSDT · 1h\n\nВход    59 443.8\nСтоп    59 880.2 (+0.73%)\n\nTP1     59 010.0 (-0.73%)\n"
+                    "TP2     58 200.5 (-2.09%)\nTP3     54 500.0 (-8.32%)\n\nСейчас: 59 440.1")
+assert b["entry_low"] == 59443.8 and b["stop"] == 59880.2 and b["targets"] == [59010.0, 58200.5, 54500.0], b
+assert tg.parse_signal(iz)["targets"] == [70.5, 71.5, 75.0]                 # small prices unaffected
+
 print("All screenshot checks passed")

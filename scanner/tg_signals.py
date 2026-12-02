@@ -46,7 +46,7 @@ DEFAULTS = {
     "fee_pct": 0.05,
 }
 
-NUM = r"\d[\d,]*(?:\.\d+)?"
+NUM = r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?(?![\d])|\d[\d,]*(?:\.\d+)?"   # also "59 443.8" (space as thousands separator)
 
 
 # --------------------------------------------------------------------------
@@ -186,7 +186,7 @@ class Reader:
 # Understanding a post
 # --------------------------------------------------------------------------
 def _num(s: str) -> float:
-    s = s.strip()
+    s = re.sub(r"[ \u00a0\u202f]", "", s.strip())
     if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", s):          # 60,000 or 1,234.5
         s = s.replace(",", "")
     else:
