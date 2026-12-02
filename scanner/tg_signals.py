@@ -403,7 +403,7 @@ def feed_settings(main_cfg: dict) -> dict:
 
 
 def process_feed(state: dict, feed: list[tuple[str, list[dict] | None]], cfg: dict, price_now,
-                 t: datetime | None = None) -> None:
+                 t: datetime | None = None) -> int:
     """Open or close trades in `state` from new posts of several channels, treated as ONE source:
     the same coin posted in two channels opens one trade. Exits of open trades are handled by
     paper.update_open, so call this after paper.run for the account."""
@@ -412,6 +412,7 @@ def process_feed(state: dict, feed: list[tuple[str, list[dict] | None]], cfg: di
     state.setdefault("signals", [])
     state["tg"] = True
     errors = []
+    handled = 0
     catch_up = not state.get("pictures_on")              # once, when picture reading starts: re-read recent posts
     for chan, posts in feed:
         if posts is None:
@@ -426,6 +427,7 @@ def process_feed(state: dict, feed: list[tuple[str, list[dict] | None]], cfg: di
             if post["id"] <= last[chan] and not recent_pic:
                 continue
             _handle_post(state, post, chan, cfg, price_now, t)
+            handled += 1
         last[chan] = max([last[chan]] + [p["id"] for p in posts])
     if feed and not errors:
         state["pictures_on"] = True
@@ -438,6 +440,7 @@ def process_feed(state: dict, feed: list[tuple[str, list[dict] | None]], cfg: di
     for tr in state["open"]:
         if tr.get("pending"):
             tr["upnl"] = 0.0
+    return handled
 
 
 def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: datetime) -> None:

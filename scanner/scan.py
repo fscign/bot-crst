@@ -618,11 +618,11 @@ def main() -> None:
             try:
                 fcfg = tg_signals.feed_settings(cfg)
                 fcfg["groups"] = groups
-                n_before = len(target.get("signals", []))
-                tg_signals.process_feed(target, feed, fcfg, price_fn)
+                n_open = len(target["open"])
+                handled = tg_signals.process_feed(target, feed, fcfg, price_fn)
                 target["rules_text"] = target.get("rules_text", []) + tg_signals.feed_rules_text(fcfg)
                 target["title"] = tgc.get("account_title", target.get("title"))
-                print(f"Telegram feed: {len(target.get('signals', [])) - n_before} new signal(s) handled")
+                print(f"Telegram feed: {handled} new post(s) handled, open trades {n_open} -> {len(target['open'])}")
             except Exception as e:
                 import traceback
                 traceback.print_exc()
