@@ -138,7 +138,8 @@
             "max_hold_bars": 120,
             "flip_exit": false
           }
-        ]
+        ],
+        "adaptive": true
       }
     },
     "title": "Stocks (200-day trend)",

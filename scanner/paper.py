@@ -158,7 +158,10 @@ def open_new(state: dict, items: list[dict], cfg: dict, price_now, t: datetime, 
         stop_dist = rule.get("stop_atr", cfg["stop_atr"]) * atr
         if not (price > 0 and stop_dist > 0):
             continue
-        risk_money = equity * rule["risk_pct"] / 100
+        mult = stake_mult(state, rule["name"])
+        if mult <= 0:
+            continue                                      # this source is paused by its own track record
+        risk_money = equity * rule["risk_pct"] * mult / 100
         notional = min(risk_money / (stop_dist / price), equity * cfg["max_position_pct"] / 100)
         exposure = sum(tr["notional"] for tr in state["open"])
         if notional < 5 or exposure + notional > equity * cfg["max_exposure"]:
@@ -320,6 +323,49 @@ def update_open(state: dict, labels: dict, cfg: dict, bars_since, price_now, t: 
     return closed
 
 
+# --------------------------------------------------------------------------
+# Learning which sources to trust (accounts with "adaptive": true)
+# --------------------------------------------------------------------------
+ADAPT = {"min_trades": 20, "prior": 20, "slope": 4.0, "max_mult": 2.0, "min_mult": 0.25,
+         "pause_trades": 30, "pause_below": -0.15}
+
+
+def source_of(tr: dict) -> str:
+    """Where a trade came from: a bot rule's name, or 'Telegram: <channel>'."""
+    if tr.get("tf") == "tg":
+        return "Telegram: " + (tr.get("rule") or "").split(" post ")[0]
+    return tr.get("rule") or ""
+
+
+def source_table(state: dict, cfg: dict) -> dict:
+    """Stake multiplier per source from its closed trades. The average result is shrunk toward zero as if every
+    source had 20 extra break-even trades, so a few lucky or unlucky trades barely move it; nothing changes before
+    20 closed trades; a source is paused only after 30+ trades with a clearly negative record."""
+    a = {**ADAPT, **cfg.get("adaptive_settings", {})}
+    by: dict[str, list[float]] = {}
+    for t in state.get("closed", []):
+        by.setdefault(source_of(t), []).append(float(t.get("r") or 0))
+    out = {}
+    for k, rs in by.items():
+        n, total = len(rs), sum(rs)
+        shrunk = total / (n + a["prior"])
+        if n < a["min_trades"]:
+            mult, status = 1.0, "learning"
+        elif n >= a["pause_trades"] and shrunk <= a["pause_below"]:
+            mult, status = 0.0, "paused"
+        else:
+            mult = max(a["min_mult"], min(a["max_mult"], 1 + shrunk * a["slope"]))
+            status = "increased" if mult > 1.05 else "reduced" if mult < 0.95 else "normal"
+        out[k] = {"n": n, "avg_r": round(total / n, 3), "mult": round(mult, 2), "status": status}
+    return out
+
+
+def stake_mult(state: dict, source: str) -> float:
+    if not state.get("adaptive"):
+        return 1.0
+    return state.get("sources", {}).get(source, {}).get("mult", 1.0)
+
+
 def rules_text(cfg: dict) -> list[str]:
     out = [f"Start: {cfg['start_balance']:,.0f} USD. {cfg['intro']}"]
     flips = False
@@ -354,6 +400,11 @@ def rules_text(cfg: dict) -> list[str]:
                    f"time limit {r['max_hold_bars']} bars."
                    + (" PAUSED: this kind of signal stopped making money in the latest monthly backtest, "
                       "so no new trades are opened until it recovers." if r.get("paused") else ""))
+    if cfg.get("adaptive"):
+        out.append("Learning which sources to trust: every source (each Telegram channel, each bot rule) starts at the "
+                   "normal stake. After 20 closed trades its stake follows its record, from 0.25x to 2x, with the average "
+                   "pulled toward zero as if it had 20 extra break-even trades, so a lucky or unlucky streak barely moves "
+                   "it. After 30+ trades with a clearly losing record (about -0.25R per trade or worse) it is paused.")
     out.append(f"No leverage per position. All open positions together are capped at {cfg['max_exposure']}x the "
                f"account, one position at {cfg['max_position_pct']}% of it. One open trade per asset.")
     out.append(("Also closes when the signal flips to SELL. " if flips else "")
@@ -372,6 +423,8 @@ def run(state: dict | None, items: list[dict], labels: dict, cfg: dict, bars_sin
         state = fresh_state(cfg, (state or {}).get("epoch"))
     setups = {(it["symbol"], it["tf"]): (it.get("setups", []), it.get("time", "")) for it in items}
     closed = update_open(state, labels, cfg, bars_since, price_now, t, setups)
+    state["adaptive"] = bool(cfg.get("adaptive"))
+    state["sources"] = source_table(state, cfg)
     opened = open_new(state, items, cfg, price_now, t, context)
     for tr in state["open"]:
         tr["upnl"] = round(unrealized(tr), 2)

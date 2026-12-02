@@ -411,12 +411,19 @@ def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: da
         log["result"] = f"closed {len(hits)} trade(s)" if hits else "nothing open to close"
     elif any(tr["symbol"] == sig["symbol"] for tr in state["open"]):
         log["result"] = "already holding this coin (or posted in both channels)"
+    elif paper.stake_mult(state, "Telegram: " + chan) <= 0:
+        s = state["sources"]["Telegram: " + chan]
+        log["result"] = f"source paused: average {s['avg_r']:+.2f}R over {s['n']} trades"
     else:
         price = price_now(sig["symbol"], "crypto")
         if not price:
             log["result"] = "no Binance spot price for this coin"
         else:
-            tr, msg = open_trade(state, sig, {**post, "id": post["id"]}, {**cfg, "display": chan}, price, t)
+            mult = paper.stake_mult(state, "Telegram: " + chan)
+            tr, msg = open_trade(state, sig, {**post, "id": post["id"]},
+                                 {**cfg, "display": chan, "risk_pct": cfg["risk_pct"] * mult}, price, t)
+            if tr is not None and mult != 1.0:
+                msg += f" (stake x{mult:g} from this source's record)"
             log["result"] = msg
             log.update(entry=sig["entry_low"], entry_high=sig["entry_high"], stop=sig["stop"],
                        targets=sig["targets"], leverage=sig["leverage"])

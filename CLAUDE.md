@@ -64,6 +64,14 @@ his entry, otherwise a 24 h limit order at his entry); (2) a "Close Short" scree
 is a hard limit of this setup; (4) he posts his wins, so his claimed results are not a fair record. Judge the feed
 after 30+ copied trades; if it still loses, tell Aleksandrs plainly.
 
+## Learning which sources to trust (added 2 Dec 2026)
+The crypto account has `"adaptive": true`: `paper.source_table()` scores every source (each Telegram channel,
+"Telegram: <name>", and each bot rule) from its closed trades and scales its risk per trade. Nothing changes before 20
+closed trades; then multiplier = 1 + 4 x (sum of R / (n + 20)), between 0.25x and 2x; paused after 30+ trades if that
+shrunk average is -0.15 or worse. The dashboard shows "Stake now" per source; Telegram announces status changes.
+Aleksandrs asked for a bot that keeps learning; this is the deliberate, slow form of it. Do not replace it with
+fast-adapting models that chase recent results. Third source added: @IZ_signals_bot (a bot chat, read by @username).
+
 ## Lessons that must not be lost
 - Live bug (Nov 2026): the 200-day EXPONENTIAL average depended on how much history Yahoo returned, so it flipped
   between scans and created ~20 fake trades. Daily rules must use stable inputs and decide once per daily bar

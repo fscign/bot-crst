@@ -119,6 +119,12 @@ function tradeNotes(before, now) {
     const tgts = (t.targets && t.targets.length) ? `, targets ${t.targets.map(fmt).join(" / ")}` : "";
     out.push(`${tag} ${how}\n  size ${fmt(t.size0)} USD, risk ${fmt(t.risk)} USD, stop ${fmt(t.stop)}${t.stop_given === false ? " (none posted, default used)" : ""}${tgts}\n  rule: ${t.rule}`);
   }
+  for (const [src, s] of Object.entries(now.sources || {})) {
+    const old = ((before.sources || {})[src] || {}).status || "learning";
+    if (s.status !== old && ["paused", "increased", "reduced"].includes(s.status) || (old === "paused" && s.status !== "paused")) {
+      out.push(`${tag} SOURCE ${src}: ${s.status === "paused" ? "PAUSED, no more trades copied" : old === "paused" ? "resumed" : "stake now x" + s.mult}\n  record: ${s.n} closed trades, average ${s.avg_r >= 0 ? "+" : ""}${s.avg_r}R per trade`);
+    }
+  }
   for (const t of (now.closed || []).filter((t) => !wasClosed.has(t.id)).slice(-8)) {
     out.push(`${tag} CLOSED ${t.symbol} ${t.tf} @ ${fmt(t.exit)}: ${t.pnl >= 0 ? "+" : ""}${t.pnl} USD (${t.r >= 0 ? "+" : ""}${t.r}R), ${t.reason}\n  balance ${fmt(t.balance)} USD`);
   }

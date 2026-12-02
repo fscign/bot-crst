@@ -175,4 +175,15 @@ assert [x["symbol"] for x in acc["open"]] == ["ETHUSDT"] and acc["pictures_on"] 
 tg.process_feed(acc, [("A", [old_post, pic_post])], {**PC, "display": "A"}, lambda s, k: 3020.0, T0)
 assert len(acc["signals"]) == 1                                   # not handled a second time
 
+# a paused source is not copied; a trusted one gets a bigger stake
+acc3 = paper.fresh_state(PC)
+acc3.update(tg_last={"Bad": 1, "Good": 1}, pictures_on=True, adaptive=True,
+            sources={"Telegram: Bad": {"n": 30, "avg_r": -0.6, "mult": 0.0, "status": "paused"},
+                     "Telegram: Good": {"n": 40, "avg_r": 0.25, "mult": 1.67, "status": "increased"}})
+txt = "#XYZ/USDT LONG\nEntry 100\nTP 110\nSL 95"
+tg.process_feed(acc3, [("Bad", [{"id": 2, "time": T0, "text": txt}]), ("Good", [{"id": 2, "time": T0, "text": txt.replace("XYZ", "QQQ")}])],
+                {**PC, "display": "x"}, lambda s, k: 100.0, T0)
+assert acc3["signals"][0]["result"].startswith("source paused") and [t["symbol"] for t in acc3["open"]] == ["QQQUSDT"]
+assert acc3["open"][0]["risk"] == round(1000 * 0.0167, 2) and "stake x1.67" in acc3["signals"][1]["result"], acc3["open"][0]
+
 print("All screenshot checks passed")

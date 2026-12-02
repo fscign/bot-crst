@@ -194,4 +194,23 @@ s = scan_tr(s, [st("JJJ", [], "2026-11-20 00:00")], T0 + timedelta(days=2))
 s = scan_tr(s, [st("JJJ", ["ema200_cross_up"], "2026-11-21 00:00")], T0 + timedelta(days=3))    # a genuine new cross
 assert len(s["open"]) == 1
 
+# learning which sources to trust
+def closed(src, r, tg=True):
+    return {"tf": "tg" if tg else "1d", "rule": f"{src} post 1" if tg else src, "r": r}
+
+
+st = {"closed": [closed("Good", 0.8) for _ in range(10)]}
+assert paper.source_table(st, {})["Telegram: Good"] == {"n": 10, "avg_r": 0.8, "mult": 1.0, "status": "learning"}
+st = {"closed": [closed("Good", 1.0 if i % 2 else -0.5) for i in range(40)] + [closed("Bad", -0.6) for _ in range(30)]
+      + [closed("Meh", -0.2) for _ in range(25)] + [closed("Rule A", 0.0, tg=False) for _ in range(25)]}
+tab = paper.source_table(st, {})
+assert tab["Telegram: Good"]["status"] == "increased" and abs(tab["Telegram: Good"]["mult"] - (1 + 10 / 60 * 4)) < 0.01, tab
+assert tab["Telegram: Bad"] == {"n": 30, "avg_r": -0.6, "mult": 0.0, "status": "paused"}, tab
+assert tab["Telegram: Meh"]["status"] == "reduced" and tab["Telegram: Meh"]["mult"] == round(1 - 5 / 45 * 4, 2)
+assert tab["Rule A"]["status"] == "normal" and tab["Rule A"]["mult"] == 1.0
+st["adaptive"], st["sources"] = True, tab
+assert paper.stake_mult(st, "Telegram: Bad") == 0.0 and paper.stake_mult(st, "Telegram: New") == 1.0
+st["adaptive"] = False
+assert paper.stake_mult(st, "Telegram: Bad") == 1.0
+
 print("All paper trading checks passed")
