@@ -173,7 +173,7 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
     paper = state.get("paper") or E.new_paper(CFG, now)
     E.apply_manual(paper, state.get("manual") or {})
     for b in E.void_hockey_draws(paper):
-        print(f"voided 60-minute draw bet: {b['home']} v {b['away']}")
+        print(f"voided 60-minute bet: {b['home']} v {b['away']}, {b['outcome']}")
     board = state.get("board") or {}
     last_scan = state.get("last_scan") or {}
     seen = state.get("seen") or {}

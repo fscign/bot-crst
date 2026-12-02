@@ -134,11 +134,18 @@ Secrets used: `ODDS_API_KEY`, `INGEST_TOKEN`, `DASH_PASSWORD`, `TG_TOKEN`, `TG_C
   Above 15% is treated as a stale or wrong price and dropped.
 - **Arbitrage**: best prices across `my_books` (at least two different bookmakers) return more than the stake.
 - A bookmaker quoting a different set of outcomes (3-way vs 2-way, common in hockey) is never compared.
+- Outside football, any price list with a "Draw" is a 60-minute (regulation time) market and is ignored: results come
+  with overtime included, so such bets cannot be settled. Found 2 Dec 2026: Unibet and Coolbet quote NHL and Liiga
+  that way; 2 NHL draw bets, 2 NHL team bets and all 4 Liiga bets placed before the fix were voided
+  (`void_hockey_draws`). Liiga now only gets alerts where a bookmaker quotes the overtime-included price.
 - Alerts carry: rank among all bookmakers in the feed, deep link when available, and the fair-price trend since the last
   scan ("toward" the bet = the bookmaker has not followed a sharp move yet, the strongest kind).
 - **Scheduling** (`plan_scan`): credits are spread over the days to the monthly reset (The Odds API resets on the 1st).
   Leagues with a game in the next 4 hours ("hot") come first and may use up to 3x a run's share; others refresh about
   every 12 hours; unspent share of quiet hours carries over. It cannot overspend: it recalculates from the real balance.
+- **Closing line value** counts only when a scan after the alert saw the closing price (`close_seen`, `clv_measured`);
+  otherwise it would just repeat the alert's own edge. The log prints the full report every scan (`print_paper_report`):
+  read it there, the dashboard is behind a password.
 - **Paper test**: every value alert becomes a paper bet (1,000 EUR start, quarter Kelly, max 2% per bet), judged first
   by closing line value (alerted price vs last fair price before kick-off), then by profit after a few hundred bets.
   The dashboard "What is working" table splits results by bookmaker, league, edge size, price source and trend.
@@ -157,13 +164,17 @@ KHL, DEL, Swiss and Czech hockey. Bookmakers licensed in Estonia but not in the 
 ## Decisions Aleksandrs made
 
 - Alerts: value bets, arbitrage and a best-price table.
-- Bookmakers he has or will open: Coolbet, Olybet, Betsafe, Optibet (Unibet added later as a feed proxy; remove
-  `unibet_se` from `my_books` if he has no Unibet account).
+- Bookmakers he has or will open: Coolbet, Olybet, Betsafe, Optibet, and (2 Dec 2026) he chose to focus on **Unibet**,
+  which produced 34 of the first 39 paper bets. Unibet prices come from the Swedish site `unibet_se` (Kambi, the same
+  platform as unibet.ee); he should spot-check that unibet.ee shows the same prices.
 - Free data plan (500 credits a month) to start; he is open to the 30 USD plan (20,000 credits) if the paper test
   shows value. Upgrade steps are in `odds/README.md`.
 - Sports chosen by default when he did not pick: football, basketball, hockey. Tennis left out.
 
 ## Open points
+
+- First check (2 Dec 2026): 39 paper bets, closing price seen for 24, average CLV +4.8%, 75% beat the close. Promising
+  but small; Coolbet alone is weak so far (2 measured, both negative).
 
 - Judge the alerts by average closing line value after about 100 paper bets before suggesting real money or the paid plan.
 - `GH_DISPATCH_TOKEN` expires on the date set when it was created; when it does, both tools stop starting on time.
@@ -171,7 +182,7 @@ KHL, DEL, Swiss and Czech hockey. Bookmakers licensed in Estonia but not in the 
 
 ## Working on it
 
-- Run `python tests/test_odds.py` after every change (11 tests, no network) and
+- Run `python tests/test_odds.py` after every change (12 tests, no network) and
   `python odds/scan.py --offline tests/odds_fixture.json` for a dry run that uses no credits; delete `odds/state.json` after.
 - The dashboard page is plain JS built by wrangler, which wraps functions in `__name()`; the page defines `__name`, keep it.
 - Push to `main`; the dashboard deploys by itself. To test a scan, run the "Odds scan" workflow and read its log.

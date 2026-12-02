@@ -220,6 +220,12 @@ def test_hockey_draw_and_measured_clv():
     paper["settled"].append({"outcome": "Draw", "sport": "icehockey_nhl", "result": "lose", "pnl": -2.0, "stake": 2.0})
     paper["bankroll"] = 998.0
     assert len(E.void_hockey_draws(paper)) == 1 and paper["bankroll"] == 1000 and E.void_hockey_draws(paper) == []
+    paper["settled"].append({"outcome": "Chelsea", "sport": "icehockey_liiga", "result": "win", "pnl": 6.0, "stake": 2.0,
+                             "sharp": False, "placed": "2026-11-25T10:00:00Z", "manual": True})
+    paper["settled"].append({"outcome": "Chelsea", "sport": "icehockey_nhl", "result": "win", "pnl": 6.0, "stake": 2.0,
+                             "sharp": True, "placed": "2026-11-25T10:00:00Z"})
+    paper["bankroll"] = 1012.0
+    assert len(E.void_hockey_draws(paper)) == 1 and paper["bankroll"] == 1006, "consensus 60-minute bet voided, sharp one kept"
     # closing line value counts only once a later scan saw the price
     p2 = E.new_paper(CFG, NOW)
     e2 = event(book("pinnacle", PIN), book("coolbet", {"Arsenal": 2.20, "Draw": 3.3, "Chelsea": 3.5}))

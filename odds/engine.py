@@ -338,13 +338,21 @@ def void_hockey_draws(paper):
     """Paper bets on 'Draw' in hockey or basketball were 60-minute bets settled on the final score after
     overtime, so their results are unknowable here. Turn them into voids (stake returned), once."""
     fixed = []
+
+    def sixty(b):
+        # Draw bets outside football, and (before the 3 Dec 2026 fix) any hockey/basketball bet priced from the
+        # market consensus: those consensus prices came from bookmakers quoting the 60-minute result.
+        if b["sport"].startswith("soccer"):
+            return False
+        return b["outcome"] == "Draw" or (not b.get("sharp", True) and b.get("placed", "9") < "2026-12-03")
+
     for b in paper["settled"]:
-        if b["outcome"] == "Draw" and not b["sport"].startswith("soccer") and b.get("result") in ("win", "lose"):
+        if sixty(b) and not b.get("note") and b.get("result") in ("win", "lose", "unscored"):
             paper["bankroll"] = round(paper["bankroll"] - b["pnl"], 2)
             b.update(result="void", pnl=0.0, note="60-minute market, result unknown")
             fixed.append(b)
     for b in list(paper["open"]):
-        if b["outcome"] == "Draw" and not b["sport"].startswith("soccer"):
+        if sixty(b):
             paper["open"].remove(b)
             b.update(result="void", pnl=0.0, settled=b.get("start"), balance=paper["bankroll"],
                      note="60-minute market, result unknown")
