@@ -135,6 +135,32 @@ def describe(a, now):
     return f"ARBITRAGE +{a['profit'] * 100:.2f}%{market}\n{head} ({until_start(a['start'], now)})\n{legs}"
 
 
+def print_paper_report(paper, summary):
+    """Paper-test numbers in the log, so they can be read without the dashboard password."""
+    print("paper test:", json.dumps(summary))
+    every = paper["settled"] + paper["open"]
+    groups = {"bookmaker": lambda b: b["book"], "league": lambda b: b["league"],
+              "edge": lambda b: "3-5%" if b["edge"] < 0.05 else "5-8%" if b["edge"] < 0.08 else "8%+",
+              "source": lambda b: "sharp" if b.get("sharp", True) else "consensus",
+              "trend": lambda b: b.get("trend") or "first scan"}
+    for name, key in groups.items():
+        by = {}
+        for b in every:
+            by.setdefault(key(b), []).append(b)
+        for k, bs in sorted(by.items(), key=lambda x: -len(x[1])):
+            done = [b for b in bs if b.get("result") in ("win", "lose")]
+            staked = sum(b["stake"] for b in done)
+            pnl = sum(b["pnl"] for b in done)
+            print(f"  {name:9} {k:28} bets {len(bs):3}  avg CLV {sum(b['clv'] for b in bs) / len(bs) * 100:+6.2f}%  "
+                  f"beat close {sum(b['clv'] > 0 for b in bs) / len(bs) * 100:4.0f}%  settled {len(done):3}  "
+                  f"profit {pnl:+8.2f}  ROI {(pnl / staked * 100 if staked else 0):+6.1f}%")
+    print("  bets:")
+    for b in every:
+        print(f"    {b['start'][:10]} {b['league'][:14]:14} {b['home'][:16]:16} v {b['away'][:16]:16} {b['outcome'][:16]:16} "
+              f"{b['book']:9} @{b['odds']:5.2f} edge {b['edge'] * 100:4.1f}% clv {b['clv'] * 100:+5.1f}% "
+              f"{b.get('result', 'open'):8} {b.get('pnl', 0):+7.2f}")
+
+
 def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hint=None, api=None):
     state = load_state()
     recent = os.environ.get("SKIP_IF_RECENT")
@@ -236,6 +262,7 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
         leagues_with_games=[c[0] for c in candidates], scanned_now=chosen,
     )
     save_state(state)
+    print_paper_report(paper, state["summary"])
     print(f"{len(fresh_alerts)} alert(s) in this scan, {len(new)} new, {len(placed)} paper bet(s) placed, {len(settled)} settled")
     return state
 
