@@ -562,9 +562,24 @@ def main() -> None:
                 reader = tg_signals.Reader()
                 if reader.error:
                     print(f"Telegram reader: {reader.error}")
-            feed = []
+            feed, groups = [], {}
+            now = datetime.now(UTC)
+            asked = target.setdefault("tg_requests", {})
             for ch in tgc["channels"]:
                 label = ch.get("name") or f"@{ch['channel']}"
+                # bots that answer on request: press their buttons when a timeframe is due
+                if reader is not None and not reader.error and ch.get("request"):
+                    rq = ch["request"]
+                    for tf, minutes in rq["timeframes"].items():
+                        key = f"{label}|{tf}"
+                        last = asked.get(key)
+                        if last is None or (now - datetime.fromisoformat(last)).total_seconds() >= (minutes - 3) * 60:
+                            try:
+                                n = reader.request(ch["channel"], rq["assets"], tf)
+                                asked[key] = now.isoformat(timespec="seconds")
+                                print(f"Telegram {label}: asked for {n} signal(s) on {tf}")
+                            except Exception as e:
+                                print(f"Telegram {label}: could not ask for {tf} signals: {type(e).__name__}")
                 try:
                     if args.demo:
                         posts = []
@@ -583,11 +598,26 @@ def main() -> None:
                 except Exception as e:
                     print(f"Telegram channel {label} could not be read: {e}")
                     posts = None
-                feed.append((label, posts))
+                if ch.get("split_by_timeframe") and posts is not None:
+                    # one source per timeframe ("IZ signals bot 1h", "... 4h"), so each earns its own record
+                    by_tf: dict[str, list] = {}
+                    for x in posts:
+                        m = re.search(r"·\s*(\d+[mhd])\b", x["text"].split("\n", 1)[0])
+                        by_tf.setdefault(f"{label} {m.group(1)}" if m else label, []).append(x)
+                    for sub in [f"{label} {tf}" for tf in ch.get("request", {}).get("timeframes", {})]:
+                        by_tf.setdefault(sub, [])
+                        target.setdefault("tg_last", {}).setdefault(sub, target.get("tg_last", {}).get(label, 0))
+                    for sub, sub_posts in by_tf.items():
+                        feed.append((sub, sub_posts))
+                        groups[sub] = ch.get("group") or sub
+                else:
+                    feed.append((label, posts))
+                    groups[label] = ch.get("group") or label
             if reader is not None:
                 reader.close()
             try:
                 fcfg = tg_signals.feed_settings(cfg)
+                fcfg["groups"] = groups
                 n_before = len(target.get("signals", []))
                 tg_signals.process_feed(target, feed, fcfg, price_fn)
                 target["rules_text"] = target.get("rules_text", []) + tg_signals.feed_rules_text(fcfg)

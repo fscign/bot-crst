@@ -161,17 +161,31 @@
       {
         "channel": "-1001299359703",
         "name": "Miloslavski",
-        "title": "Telegram: Miloslavski"
+        "title": "Telegram: Miloslavski",
+        "group": "miloslavski"
       },
       {
         "channel": "-1002106711314",
         "name": "the 📈 channel",
-        "title": "Telegram: 📈"
+        "title": "Telegram: 📈",
+        "group": "miloslavski"
       },
       {
         "channel": "@IZ_signals_bot",
         "name": "IZ signals bot",
-        "title": "Telegram: IZ signals bot"
+        "title": "Telegram: IZ signals bot",
+        "request": {
+          "assets": [
+            "BTC",
+            "ETH",
+            "SOL"
+          ],
+          "timeframes": {
+            "1h": 60,
+            "4h": 240
+          }
+        },
+        "split_by_timeframe": true
       }
     ],
     "account": "crypto",

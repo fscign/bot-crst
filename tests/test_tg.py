@@ -113,6 +113,7 @@ assert "feed_error" in st and st["last_post"] == 9
 import paper
 FC = tg.feed_settings({"telegram": {"channels": [{"channel": "-1", "name": "A"}, {"channel": "-2", "name": "B"}]}})
 FC["fee_pct"] = {"crypto": 0.0, "us": 0.0, "eu": 0.0}
+FC["groups"] = {"A": "same author", "B": "same author"}          # one author's channels: one coin, one trade
 acc = paper.fresh_state(FC)
 tg.process_feed(acc, [("A", [post(1, "hi")]), ("B", [post(5, "hi")])], FC, lambda s, k: 100.0, T0)
 assert acc["open"] == [] and acc["tg_last"] == {"A": 1, "B": 5}
@@ -185,5 +186,23 @@ tg.process_feed(acc3, [("Bad", [{"id": 2, "time": T0, "text": txt}]), ("Good", [
                 {**PC, "display": "x"}, lambda s, k: 100.0, T0)
 assert acc3["signals"][0]["result"].startswith("source paused") and [t["symbol"] for t in acc3["open"]] == ["QQQUSDT"]
 assert acc3["open"][0]["risk"] == round(1000 * 0.0167, 2) and "stake x1.67" in acc3["signals"][1]["result"], acc3["open"][0]
+
+# IZ signals bot format (numbers made up)
+iz = ("🟢 ЛОНГ · SOLUSDT · 1h\n\nВход    70.000\nСтоп    69.500 (-0.71%)\n\nTP1     70.500 (+0.71%)\n"
+      "TP2     71.500 (+2.14%)\nTP3     75.000 (+7.14%)\n\nСейчас: 70.010\n\nПокупатели удерживают инициативу.\nстоп 0.71%")
+s = tg.parse_signal(iz)
+assert s == {"action": "open", "symbol": "SOLUSDT", "side": "long", "entry_low": 70.0, "entry_high": 70.0,
+             "targets": [70.5, 71.5, 75.0], "stop": 69.5, "leverage": None}, s
+s = tg.parse_signal(iz.replace("🟢 ЛОНГ", "🔴 ШОРТ").replace("69.500 (-0.71%)", "70.500 (+0.71%)")
+                    .replace("TP1     70.500 (+0.71%)", "TP1     69.500 (-0.71%)").replace("71.500 (+2.14%)", "68.500 (-2.14%)")
+                    .replace("75.000 (+7.14%)", "65.000 (-7.14%)"))
+assert s["side"] == "short" and s["entry_low"] == 70.0 and s["targets"] == [69.5, 68.5, 65.0] and s["stop"] == 70.5, s
+
+# different sources (other groups) may hold the same coin
+acc4 = paper.fresh_state(PC)
+acc4.update(tg_last={"IZ 1h": 1, "IZ 4h": 1}, pictures_on=True)
+tg.process_feed(acc4, [("IZ 1h", [{"id": 2, "time": T0, "text": iz}]), ("IZ 4h", [{"id": 3, "time": T0, "text": iz.replace("· 1h", "· 4h")}])],
+                {**PC, "display": "x", "groups": {}}, lambda s, k: 70.0, T0)
+assert [t["rule"] for t in acc4["open"]] == ["IZ 1h post 2", "IZ 4h post 3"]
 
 print("All screenshot checks passed")

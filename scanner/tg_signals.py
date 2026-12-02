@@ -108,10 +108,7 @@ class Reader:
         if self.client is None:
             raise RuntimeError(self.error)
         if isinstance(chat_id, str):                   # a bot or user chat, by @username
-            name = chat_id.lstrip("@")
-            entity = next((e for e in self.users.values() if (getattr(e, "username", "") or "").lower() == name.lower()), None)
-            if entity is None:
-                raise RuntimeError(f"the reader account has no chat with @{name} (press Start in that bot first)")
+            entity = self._entity(chat_id)
         else:
             entity = self.chats.get(chat_id)
         if entity is None:
@@ -134,6 +131,52 @@ class Reader:
                 out.append({"id": m.id, "time": m.date.astimezone(UTC), "text": text, "channel": str(chat_id)})
         return sorted(out, key=lambda p: p["id"])
 
+    def _entity(self, chat):
+        name = str(chat).lstrip("@")
+        entity = next((e for e in self.users.values() if (getattr(e, "username", "") or "").lower() == name.lower()), None)
+        if entity is None:
+            raise RuntimeError(f"the reader account has no chat with @{name} (press Start in that bot first)")
+        return entity
+
+    def request(self, chat: str, assets: list[str], timeframe: str, wait: float = 4.0) -> int:
+        """Press the bot's buttons to ask for signals: choose the timeframe if another one is selected
+        (the selected button is marked like "• 1h •"), then press each asset. Returns presses that worked."""
+        import time
+        entity, done = self._entity(chat), 0
+        clean = lambda x: x.replace("•", "").strip()
+
+        def keyboard():
+            return next((m for m in self.client.get_messages(entity, limit=8) if m.buttons), None)
+
+        def press(msg, label):
+            btn = next((b for row in msg.buttons for b in row if clean(b.text).lower() == label.lower()), None)
+            if btn is None:
+                return False
+            try:
+                btn.click()
+            except Exception as e:                          # bots often answer the button late; the message still comes
+                if "Timeout" not in type(e).__name__:
+                    print(f"   button {label}: {type(e).__name__}")
+            time.sleep(wait)
+            return True
+
+        msg = keyboard()
+        if msg is None:
+            self.client.send_message(entity, "/start")
+            time.sleep(wait)
+            msg = keyboard()
+        if msg is None:
+            raise RuntimeError("the bot shows no buttons")
+        labels = [b.text for row in msg.buttons for b in row]
+        selected = next((clean(x) for x in labels if "•" in x and clean(x).lower() == timeframe.lower()), None)
+        if selected is None and press(msg, timeframe):
+            msg = keyboard() or msg
+        for asset in assets:
+            if press(msg, asset):
+                done += 1
+            msg = keyboard() or msg
+        return done
+
     def close(self):
         if self.client is not None:
             self.client.disconnect()
@@ -155,9 +198,12 @@ def _nums_after(text: str, labels: str, limit: int = 8) -> list[float]:
     """Numbers that follow a label such as 'Entry' or 'TP1', on the same line."""
     out = []
     for m in re.finditer(rf"(?i)(?:{labels})[^\n\d]{{0,25}}((?:{NUM}[^\n\d]{{0,6}}){{1,{limit}}})", text):
-        for x in re.findall(NUM, m.group(1)):
+        for x in re.finditer(NUM, m.group(1)):
+            after = m.group(1)[x.end():x.end() + 2]
+            if re.match(r"\s?%|[hmdчмд]\b|[hmdчм]$", after, re.I):   # a percentage or a timeframe like 1h, not a price
+                continue
             try:
-                out.append(_num(x))
+                out.append(_num(x.group(0)))
             except ValueError:
                 pass
     return out
@@ -255,9 +301,11 @@ def parse_signal(text: str) -> dict | None:
         side = "long" if long_hit.start() < short_hit.start() else "short"   # first one mentioned
     else:
         side = "long" if long_hit else "short"
-    entries = _nums_after(text, r"entry(?: zone| price)?|entries|enter|buy(?: zone| at| price)?|sell(?: zone| at)?|"
-                                r"short(?: at)?|long(?: at)?|open(?: price)?|price|точка входа|вход\w*|зона входа|"
-                                r"лонг\w*|шорт\w*|покупк\w*|цена", 2)
+    # explicit entry labels first; "long 100" style only when there is none
+    entries = _nums_after(text, r"entry(?: zone| price)?|entries|enter|buy zone|open(?: price)?|точка входа|вход\w*|"
+                                r"зона входа", 2) or \
+        _nums_after(text, r"buy(?: at| price)?|sell(?: zone| at)?|short(?: at)?|long(?: at)?|price|лонг\w*|шорт\w*|"
+                          r"покупк\w*|цена", 2)
     num = r"\s?(?:\d(?![\d.,]))?"                                    # skip a target's own number, as in "TP 1: 140"
     targets = _nums_after(text, rf"(?:targets?|take[ -]?profits?|\btp|\bt(?=\d)|цел[ьи]\w*|тейк\w*|\bтп){num}", 6)
     stops = _nums_after(text, r"stop[ -]?loss|stoploss|\bsl\b|stop|стоп[ -]?лосс\w*|стоп\w*|\bсл\b", 1)
@@ -393,6 +441,7 @@ def process_feed(state: dict, feed: list[tuple[str, list[dict] | None]], cfg: di
 
 
 def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: datetime) -> None:
+    group = cfg.get("groups", {}).get(chan, chan)
     sig = parse_signal(post["text"])
     log = {"post": post["id"], "channel": chan, "time": paper.now_iso(post["time"]), "text": post["text"][:300]}
     if sig is None:                                      # kept so unreadable formats can be spotted and added
@@ -403,14 +452,15 @@ def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: da
         log["result"] = "too old when first seen"
     elif sig["action"] == "close":
         hits = [tr for tr in state["open"] if tr["symbol"] == sig["symbol"] and tr.get("tf") == "tg"
+                and tr.get("group", group) == group
                 and (not sig.get("side") or tr["side"] == sig["side"])]   # "Close Short" must not close a long
         for tr in hits:
             state["open"].remove(tr)
             if not tr.get("pending"):
                 paper.settle(state, tr, price_now(tr["symbol"], "crypto") or tr["last"], "channel said close", t, cfg)
         log["result"] = f"closed {len(hits)} trade(s)" if hits else "nothing open to close"
-    elif any(tr["symbol"] == sig["symbol"] for tr in state["open"]):
-        log["result"] = "already holding this coin (or posted in both channels)"
+    elif any(tr["symbol"] == sig["symbol"] and tr.get("group", group) == group for tr in state["open"]):
+        log["result"] = "already holding this coin from this source (or posted in both channels)"
     elif paper.stake_mult(state, "Telegram: " + chan) <= 0:
         s = state["sources"]["Telegram: " + chan]
         log["result"] = f"source paused: average {s['avg_r']:+.2f}R over {s['n']} trades"
@@ -422,6 +472,8 @@ def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: da
             mult = paper.stake_mult(state, "Telegram: " + chan)
             tr, msg = open_trade(state, sig, {**post, "id": post["id"]},
                                  {**cfg, "display": chan, "risk_pct": cfg["risk_pct"] * mult}, price, t)
+            if tr is not None:
+                tr["group"] = group
             if tr is not None and mult != 1.0:
                 msg += f" (stake x{mult:g} from this source's record)"
             log["result"] = msg
