@@ -557,7 +557,8 @@ def main() -> None:
         target = pstate["accounts"].get(tgc.get("account", "crypto"))
         if tgc.get("channels") and target is not None:
             reader = None
-            if not args.demo and any(str(ch["channel"]).lstrip("-").isdigit() for ch in tgc["channels"]):
+            if not args.demo and any(str(ch["channel"]).lstrip("-").isdigit() or str(ch["channel"]).startswith("@")
+                                     for ch in tgc["channels"]):
                 reader = tg_signals.Reader()
                 if reader.error:
                     print(f"Telegram reader: {reader.error}")
@@ -567,8 +568,9 @@ def main() -> None:
                 try:
                     if args.demo:
                         posts = []
-                    elif str(ch["channel"]).lstrip("-").isdigit():
-                        posts = reader.posts(int(ch["channel"]),
+                    elif str(ch["channel"]).lstrip("-").isdigit() or str(ch["channel"]).startswith("@"):
+                        chat = ch["channel"] if str(ch["channel"]).startswith("@") else int(ch["channel"])
+                        posts = reader.posts(chat,
                                              read_pictures_after=(0 if not target.get("pictures_on") and label
                                                                   in target.get("tg_last", {})
                                                                   else target.get("tg_last", {}).get(label)))

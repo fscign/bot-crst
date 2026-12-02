@@ -95,17 +95,25 @@ class Reader:
                 self.client.disconnect()
                 self.client = None
                 return
-            self.chats = {d.id: d.entity for d in self.client.get_dialogs() if d.is_channel or d.is_group}
+            dialogs = self.client.get_dialogs()
+            self.chats = {d.id: d.entity for d in dialogs if d.is_channel or d.is_group}
+            self.users = {d.id: d.entity for d in dialogs if d.is_user}          # bots send signals in private chats
         except Exception as e:
             self.error = f"could not log in to Telegram: {e}"
             self.client = None
 
-    def posts(self, chat_id: int, limit: int = 30, read_pictures_after: int | None = None) -> list[dict]:
+    def posts(self, chat_id, limit: int = 30, read_pictures_after: int | None = None) -> list[dict]:
         """Recent posts. Pictures of posts newer than read_pictures_after are read with OCR and their text
         appended after PICTURE (None: pictures are not read, e.g. on the first look at a channel)."""
         if self.client is None:
             raise RuntimeError(self.error)
-        entity = self.chats.get(chat_id)
+        if isinstance(chat_id, str):                   # a bot or user chat, by @username
+            name = chat_id.lstrip("@")
+            entity = next((e for e in self.users.values() if (getattr(e, "username", "") or "").lower() == name.lower()), None)
+            if entity is None:
+                raise RuntimeError(f"the reader account has no chat with @{name} (press Start in that bot first)")
+        else:
+            entity = self.chats.get(chat_id)
         if entity is None:
             raise RuntimeError(f"the reader account is not a member of channel {chat_id}")
         out = []

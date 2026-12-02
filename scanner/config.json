@@ -166,6 +166,11 @@
         "channel": "-1002106711314",
         "name": "the 📈 channel",
         "title": "Telegram: 📈"
+      },
+      {
+        "channel": "@IZ_signals_bot",
+        "name": "IZ signals bot",
+        "title": "Telegram: IZ signals bot"
       }
     ],
     "account": "crypto",
