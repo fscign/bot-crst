@@ -191,14 +191,14 @@ def test_market_shape_and_trend():
 
 def test_no_scores_league():
     paper = E.new_paper(CFG, NOW)
-    ev = event(book("pinnacle", PIN), book("coolbet", {"Arsenal": 2.20, "Draw": 3.3, "Chelsea": 3.5}))
+    ev = event(book("pinnacle", {"Arsenal": 2.00, "Chelsea": 1.86}), book("coolbet", {"Arsenal": 2.20, "Chelsea": 1.70}))
     ev["sport_key"] = "icehockey_liiga"
     E.paper_place(paper, E.analyse(ev, CFG, NOW, 1000)[1])
     assert E.paper_settle(paper, [], NOW + timedelta(hours=8), CFG["no_scores"]) == [], "not before the game ends"
     done = E.paper_settle(paper, [], NOW + timedelta(hours=12), CFG["no_scores"])
     assert done[0]["result"] == "unscored" and paper["bankroll"] == 1000 and paper["open"] == []
     s = E.paper_summary(paper)
-    assert s["staked"] == 0 and s["roi"] is None and s["avg_clv"] is not None, "kept for closing line value only"
+    assert s["staked"] == 0 and s["roi"] is None and s["bets"] == 1, "kept in the test, no profit or loss"
     key = done[0]["key"]
     assert E.apply_manual(paper, {"other": "win"}) == []
     stake = done[0]["stake"]
@@ -206,6 +206,29 @@ def test_no_scores_league():
     assert done[0]["result"] == "win" and close(paper["bankroll"], 1000 + round(stake * 1.2, 2))
     assert E.apply_manual(paper, {key: "lose"}) == [], "a result is applied once only"
     assert E.paper_summary(paper)["won"] == 1
+
+
+def test_hockey_draw_and_measured_clv():
+    ev = event(book("pinnacle", {"Arsenal": 1.80, "Chelsea": 2.10}),
+               book("coolbet", {"Arsenal": 2.30, "Draw": 4.2, "Chelsea": 2.9}),
+               book("betsson", {"Arsenal": 2.00, "Chelsea": 2.10}))
+    ev["sport_key"] = "icehockey_nhl"
+    row, v, _ = E.analyse(ev, CFG, NOW, 1000)
+    assert [o["name"] for o in row["markets"][0]["outcomes"]] == ["Arsenal", "Chelsea"], "60-minute prices left out"
+    assert [x["book"] for x in v] == ["betsson"]
+    paper = E.new_paper(CFG, NOW)
+    paper["settled"].append({"outcome": "Draw", "sport": "icehockey_nhl", "result": "lose", "pnl": -2.0, "stake": 2.0})
+    paper["bankroll"] = 998.0
+    assert len(E.void_hockey_draws(paper)) == 1 and paper["bankroll"] == 1000 and E.void_hockey_draws(paper) == []
+    # closing line value counts only once a later scan saw the price
+    p2 = E.new_paper(CFG, NOW)
+    e2 = event(book("pinnacle", PIN), book("coolbet", {"Arsenal": 2.20, "Draw": 3.3, "Chelsea": 3.5}))
+    r2, vals, _ = E.analyse(e2, CFG, NOW, 1000)
+    E.paper_place(p2, vals)
+    E.paper_update_close(p2, [r2], NOW)
+    assert not E.clv_measured(p2["open"][0]) and E.paper_summary(p2)["clv_measured"] == 0
+    E.paper_update_close(p2, [r2], NOW + timedelta(minutes=60))
+    assert E.clv_measured(p2["open"][0]) and E.paper_summary(p2)["clv_measured"] == 1
 
 
 def test_budget():

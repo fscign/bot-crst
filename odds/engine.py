@@ -60,10 +60,16 @@ def normalize(event):
     "totals 2.5" (a 2.5 line is a different bet from a 3.5 line).
     """
     groups = {}
+    soccer = event.get("sport_key", "").startswith("soccer")
     for bm in event.get("bookmakers", []):
         book = bm["key"]
         for m in bm.get("markets", []):
             key = m["key"]
+            # Outside football a "Draw" price is a 60-minute (regulation time) bet, a different bet from
+            # the overtime-included one Pinnacle quotes, and the results feed only has the final score
+            # after overtime, so such bets could never be settled correctly. Leave them out.
+            if not soccer and key.startswith("h2h") and any(o.get("name") == "Draw" for o in m.get("outcomes", [])):
+                continue
             lay = key.endswith("_lay")
             base = key[:-4] if lay else key
             if base not in ("h2h", "totals"):
@@ -313,9 +319,38 @@ def paper_update_close(paper, rows, now):
                     fair[(r["id"], m["market"], o["name"])] = o["fair"]
     for b in paper["open"]:
         f = fair.get((b["event"], b["market"], b["outcome"]))
-        if f:
+        if f and now > parse_time(b["placed"]):
             b["close_fair"] = f
             b["clv"] = round(b["odds"] / f - 1, 4)
+            b["close_seen"] = iso(now)
+
+
+def clv_measured(b):
+    """True when the closing price was seen in a scan after the bet. Without that, the 'closing line
+    value' is just the edge at the alert, so counting it would make the test look better than it is.
+    Older bets have no close_seen: they count if their closing fair price differs from the alert's."""
+    if "close_seen" in b:
+        return True
+    return abs(b.get("close_fair", 0) - b["odds"] / (1 + b["edge"])) > 0.005
+
+
+def void_hockey_draws(paper):
+    """Paper bets on 'Draw' in hockey or basketball were 60-minute bets settled on the final score after
+    overtime, so their results are unknowable here. Turn them into voids (stake returned), once."""
+    fixed = []
+    for b in paper["settled"]:
+        if b["outcome"] == "Draw" and not b["sport"].startswith("soccer") and b.get("result") in ("win", "lose"):
+            paper["bankroll"] = round(paper["bankroll"] - b["pnl"], 2)
+            b.update(result="void", pnl=0.0, note="60-minute market, result unknown")
+            fixed.append(b)
+    for b in list(paper["open"]):
+        if b["outcome"] == "Draw" and not b["sport"].startswith("soccer"):
+            paper["open"].remove(b)
+            b.update(result="void", pnl=0.0, settled=b.get("start"), balance=paper["bankroll"],
+                     note="60-minute market, result unknown")
+            paper["settled"].append(b)
+            fixed.append(b)
+    return fixed
 
 
 def result_of(bet, score):
@@ -389,15 +424,17 @@ def paper_summary(paper):
     s = paper["settled"]
     graded = [b for b in s if b["result"] not in ("void", "unscored")]
     staked = sum(b["stake"] for b in graded)
-    every = s + paper["open"]
+    every = [b for b in s + paper["open"] if not b.get("note")]
+    measured = [b for b in s + paper["open"] if clv_measured(b) and not b.get("note")]
     return {
         "bets": len(every), "open": len(paper["open"]), "won": sum(b["result"] == "win" for b in graded),
         "lost": sum(b["result"] == "lose" for b in graded), "staked": round(staked, 2),
         "pnl": round(sum(b["pnl"] for b in graded), 2),
         "roi": round(sum(b["pnl"] for b in graded) / staked, 4) if staked else None,
         "expected": round(sum(b["stake"] * b["edge"] for b in graded), 2),
-        "avg_clv": round(sum(b["clv"] for b in every) / len(every), 4) if every else None,
-        "beat_close": round(sum(b["clv"] > 0 for b in every) / len(every), 4) if every else None,
+        "avg_clv": round(sum(b["clv"] for b in measured) / len(measured), 4) if measured else None,
+        "beat_close": round(sum(b["clv"] > 0 for b in measured) / len(measured), 4) if measured else None,
+        "clv_measured": len(measured),
     }
 
 

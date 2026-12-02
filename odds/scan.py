@@ -149,16 +149,19 @@ def print_paper_report(paper, summary):
             by.setdefault(key(b), []).append(b)
         for k, bs in sorted(by.items(), key=lambda x: -len(x[1])):
             done = [b for b in bs if b.get("result") in ("win", "lose")]
+            n = len(bs)
+            bs = [b for b in bs if E.clv_measured(b) and not b.get("note")] or [{"clv": 0}]
             staked = sum(b["stake"] for b in done)
             pnl = sum(b["pnl"] for b in done)
-            print(f"  {name:9} {k:28} bets {len(bs):3}  avg CLV {sum(b['clv'] for b in bs) / len(bs) * 100:+6.2f}%  "
-                  f"beat close {sum(b['clv'] > 0 for b in bs) / len(bs) * 100:4.0f}%  settled {len(done):3}  "
+            print(f"  {name:9} {k:28} bets {n:3}  avg CLV {sum(b['clv'] for b in bs) / len(bs) * 100:+6.2f}%  "
+                  f"beat close {sum(b['clv'] > 0 for b in bs) / len(bs) * 100:4.0f}% (of {len(bs) if 'event' in bs[0] else 0} measured)  settled {len(done):3}  "
                   f"profit {pnl:+8.2f}  ROI {(pnl / staked * 100 if staked else 0):+6.1f}%")
     print("  bets:")
     for b in every:
         print(f"    {b['start'][:10]} {b['league'][:14]:14} {b['home'][:16]:16} v {b['away'][:16]:16} {b['outcome'][:16]:16} "
               f"{b['book']:9} @{b['odds']:5.2f} edge {b['edge'] * 100:4.1f}% clv {b['clv'] * 100:+5.1f}% "
-              f"{b.get('result', 'open'):8} {b.get('pnl', 0):+7.2f}")
+              f"{b.get('result', 'open'):8} {b.get('pnl', 0):+7.2f} {'sharp' if b.get('sharp', True) else 'consensus'}"
+              f"{'' if E.clv_measured(b) else ' close-not-seen'}")
 
 
 def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hint=None, api=None):
@@ -169,6 +172,8 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
         return state
     paper = state.get("paper") or E.new_paper(CFG, now)
     E.apply_manual(paper, state.get("manual") or {})
+    for b in E.void_hockey_draws(paper):
+        print(f"voided 60-minute draw bet: {b['home']} v {b['away']}")
     board = state.get("board") or {}
     last_scan = state.get("last_scan") or {}
     seen = state.get("seen") or {}

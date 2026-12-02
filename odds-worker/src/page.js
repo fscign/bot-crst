@@ -134,7 +134,7 @@ function app() {
     let h = '<div class="tiles">' + tile("Paper bankroll", money(P.bankroll) + cur) + tile("Result", (s.pnl >= 0 ? "+" : "") + money(s.pnl || 0) + cur, cls(s.pnl))
       + tile("Bets (open)", (s.bets || 0) + " (" + (s.open || 0) + ")") + tile("Won / lost", (s.won || 0) + " / " + (s.lost || 0))
       + tile("Return on stakes", pct(s.roi), cls(s.roi)) + tile("Average closing line value", pct(s.avg_clv, 2), cls(s.avg_clv))
-      + tile("Beat the closing line", s.beat_close == null ? "n/a" : Math.round(s.beat_close * 100) + "%") + "</div>";
+      + tile("Beat the closing line", s.beat_close == null ? "n/a" : Math.round(s.beat_close * 100) + "% of " + (s.clv_measured ?? "?")) + "</div>";
     h += '<p class="note" style="margin:0 0 16px">The test places every value alert at the alerted price (Liiga results are not in the data feed, so enter those by hand in Settled bets), since ' + when(P.started) + ". Judge it first by the closing line value: if the average stays above zero over 100+ bets, the alerts are finding real value. Win and loss need a few hundred bets before they mean anything. Expected profit on the settled bets so far: " + money(s.expected || 0) + cur + ".</p>";
     h += breakdown(P);
     const head = '<tr><th>Game</th><th>Bet</th><th>Bookmaker</th><th class="num">Odds</th><th class="num">Edge</th><th class="num">Stake</th><th class="num">Closing line value</th>';
@@ -143,12 +143,14 @@ function app() {
     h += '<div class="card"><h2>Open bets</h2>' + (P.open.length ? '<div class="scroll"><table>' + head + "</tr>" + P.open.map((b) => "<tr>" + cells(b) + "</tr>").join("") + "</table></div>" : '<div class="empty">None.</div>') + "</div>";
     const done = [...P.settled].reverse();
     h += '<div class="card"><h2>Settled bets</h2>' + (done.length ? '<div class="scroll"><table>' + head + '<th>Result</th><th class="num">Profit</th><th class="num">Bankroll</th></tr>'
-      + done.map((b) => "<tr>" + cells(b) + "<td>" + (b.result === "unscored" ? '<span class="mute">enter result:</span><br>' + ["win", "lose", "void"].map((r) => '<button class="res" data-key="' + esc(b.key) + '" data-res="' + r + '">' + ({ win: "Won", lose: "Lost", void: "Void" })[r] + "</button>").join(" ") : esc(b.result) + (b.manual ? ' <span class="mute">(entered)</span>' : "")) + '</td><td class="num ' + cls(b.pnl) + '">' + (b.pnl >= 0 ? "+" : "") + money(b.pnl) + '</td><td class="num">' + money(b.balance) + "</td></tr>").join("") + "</table></div>" : '<div class="empty">None yet.</div>') + "</div>";
+      + done.map((b) => "<tr>" + cells(b) + "<td>" + (b.note ? 'void <span class="mute">(' + esc(b.note) + ")</span>" : b.result === "unscored" ? '<span class="mute">enter result:</span><br>' + ["win", "lose", "void"].map((r) => '<button class="res" data-key="' + esc(b.key) + '" data-res="' + r + '">' + ({ win: "Won", lose: "Lost", void: "Void" })[r] + "</button>").join(" ") : esc(b.result) + (b.manual ? ' <span class="mute">(entered)</span>' : "")) + '</td><td class="num ' + cls(b.pnl) + '">' + (b.pnl >= 0 ? "+" : "") + money(b.pnl) + '</td><td class="num">' + money(b.balance) + "</td></tr>").join("") + "</table></div>" : '<div class="empty">None yet.</div>') + "</div>";
     return h;
   }
 
   // What is working: the same numbers split by bookmaker, league, edge size and price source.
   // Closing line value is the column to trust first; profit needs far more bets.
+  // Same rule as clv_measured in odds/engine.py: only bets whose closing price was seen after the alert.
+  const measured = (b) => !b.note && (b.close_seen || Math.abs((b.close_fair || 0) - b.odds / (1 + b.edge)) > 0.005);
   function breakdown(P) {
     const all = [...P.settled, ...P.open];
     if (all.length < 5) return "";
@@ -162,9 +164,9 @@ function app() {
       for (const b of all) { const k = key(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }
       [...m.entries()].sort((x, y) => y[1].length - x[1].length).forEach(([k, bs], i) => {
         const done = bs.filter((b) => b.result && b.result !== "void" && b.result !== "unscored"), staked = done.reduce((t, b) => t + b.stake, 0), pnl = done.reduce((t, b) => t + b.pnl, 0);
-        const clv = bs.reduce((t, b) => t + b.clv, 0) / bs.length, beat = bs.filter((b) => b.clv > 0).length / bs.length;
+        const ms = bs.filter(measured), clv = ms.length ? ms.reduce((t, b) => t + b.clv, 0) / ms.length : null, beat = ms.length ? ms.filter((b) => b.clv > 0).length / ms.length : null;
         h += "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i === 0 ? "<b>" + title + "</b>" : "") + "</td><td>" + esc(k) + '</td><td class="num">' + bs.length
-          + '</td><td class="num ' + cls(clv) + '">' + pct(clv, 2) + '</td><td class="num">' + Math.round(beat * 100) + '%</td><td class="num">' + done.length
+          + '</td><td class="num ' + cls(clv) + '">' + pct(clv, 2) + '</td><td class="num">' + (beat == null ? "n/a" : Math.round(beat * 100) + "%") + '</td><td class="num">' + done.length
           + '</td><td class="num ' + cls(pnl) + '">' + (pnl >= 0 ? "+" : "") + money(pnl) + '</td><td class="num ' + cls(staked ? pnl : 0) + '">' + (staked ? pct(pnl / staked) : "n/a") + "</td></tr>";
       });
     }
