@@ -369,6 +369,8 @@ def result_of(bet, score):
     except (KeyError, TypeError, ValueError):
         return None
     if bet["market"] == "h2h":
+        if home == away and not bet.get("sport", "soccer").startswith("soccer"):
+            return None                     # outside football a tied final score means the feed missed overtime
         winner = "Draw" if home == away else score["home_team"] if home > away else score["away_team"]
         return "win" if bet["outcome"] == winner else "lose"
     if bet["market"].startswith("totals "):
@@ -380,20 +382,21 @@ def result_of(bet, score):
 
 
 def paper_settle(paper, scores, now, no_scores=()):
-    """Settle finished bets. Leagues the feed has no results for (no_scores) are closed 6 hours after
-    the start as "unscored": no profit or loss, but their closing line value still counts."""
+    """Settle finished bets. Leagues the odds feed has no results for (no_scores) get them from their own
+    source where there is one (liiga_scores); bets still without a result 30 hours after the start close as
+    "unscored" (no profit or loss) and can be entered by hand on the dashboard."""
     by_id = {s["id"]: s for s in scores if s.get("completed")}
     done, still = [], []
     for b in paper["open"]:
-        if b["sport"] in no_scores:
-            if now - parse_time(b["start"]) > timedelta(hours=6):
+        s = by_id.get(b["event"])
+        res = result_of(b, s) if s else None
+        if res is None and b["sport"] in no_scores:
+            if now - parse_time(b["start"]) > timedelta(hours=30):
                 b.update(result="unscored", pnl=0.0, settled=iso(now), balance=paper["bankroll"])
                 done.append(b)
             else:
                 still.append(b)
             continue
-        s = by_id.get(b["event"])
-        res = result_of(b, s) if s else None
         if res is None:
             # a game that never shows a result (postponed, feed gap) is voided after 4 days
             if now - parse_time(b["start"]) > timedelta(days=4):
@@ -426,6 +429,58 @@ def apply_manual(paper, manual):
         b["balance"] = paper["bankroll"]
         done.append(b)
     return done
+
+
+def settle_unscored(paper, scores):
+    """Results that arrive after a bet was already closed as "unscored" (and not entered by hand)."""
+    by_id = {s["id"]: s for s in scores if s.get("completed")}
+    done = []
+    for b in paper["settled"]:
+        s = by_id.get(b["event"])
+        res = result_of(b, s) if b.get("result") == "unscored" and s else None
+        if res:
+            b["result"] = res
+            b["pnl"] = round(b["stake"] * (b["odds"] - 1), 2) if res == "win" else -b["stake"] if res == "lose" else 0.0
+            paper["bankroll"] = round(paper["bankroll"] + b["pnl"], 2)
+            b["balance"] = paper["bankroll"]
+            done.append(b)
+    return done
+
+
+def _plain(name):
+    import unicodedata
+    text = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    return "".join(c for c in text if c.isalnum())
+
+
+def same_team(a, b):
+    """Liiga's short names ("Karpat", "Sport", "K-Espoo") against the odds feed's ("Oulun Karpat", "Vaasan Sport")."""
+    x, y = _plain(a), _plain(b)
+    return bool(x and y) and (x in y or y in x)
+
+
+def liiga_scores(games, bets):
+    """Turn finished games from liiga.fi into the odds feed's score format, keyed by our event id.
+    Overtime and shootout goals decide the winner; a game still tied in the data is left out."""
+    out = []
+    for b in bets:
+        start = parse_time(b["start"])
+        for g in games:
+            h, a = g.get("homeTeam") or {}, g.get("awayTeam") or {}
+            if not g.get("ended") or not g.get("start"):
+                continue
+            if abs((parse_time(g["start"]) - start).total_seconds()) > 6 * 3600:
+                continue
+            if not (same_team(h.get("teamName"), b["home"]) and same_team(a.get("teamName"), b["away"])):
+                continue
+            hg, ag = h.get("goals"), a.get("goals")
+            if hg is None or ag is None or hg == ag:
+                break
+            out.append({"id": b["event"], "completed": True, "home_team": b["home"], "away_team": b["away"],
+                        "scores": [{"name": b["home"], "score": str(hg)}, {"name": b["away"], "score": str(ag)}],
+                        "finished": g.get("finishedType")})
+            break
+    return out
 
 
 def paper_summary(paper):

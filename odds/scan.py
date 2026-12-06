@@ -164,7 +164,17 @@ def print_paper_report(paper, summary):
               f"{'' if E.clv_measured(b) else ' close-not-seen'}")
 
 
-def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hint=None, api=None):
+def liiga_games(now):
+    season = now.year + 1 if now.month >= 7 else now.year
+    games = []
+    for tournament in ("runkosarja", "playoffs"):
+        r = requests.get("https://liiga.fi/api/v2/games", params={"tournament": tournament, "season": season}, timeout=60)
+        if r.status_code == 200:
+            games += r.json()
+    return games
+
+
+def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hint=None, api=None, fetch_liiga=liiga_games):
     state = load_state()
     recent = os.environ.get("SKIP_IF_RECENT")
     if recent and state.get("updated") and now - E.parse_time(state["updated"]) < timedelta(minutes=int(recent)):
@@ -208,7 +218,19 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
             checked[league] = today
             remaining = api.remaining if api and api.remaining is not None else remaining - 2
         state["settle_checked"] = checked
-        settled += E.paper_settle(paper, [], now, no_scores)  # closes no-results leagues, voids games that never got a result
+        # Liiga results come free from liiga.fi (the odds feed has none)
+        own = []
+        need = [b for b in paper["open"] + paper["settled"]
+                if b["sport"] == "icehockey_liiga" and b.get("result", "open") in ("open", "unscored")
+                and now - E.parse_time(b["start"]) > timedelta(hours=2, minutes=30)]
+        if need:
+            try:
+                own = E.liiga_scores(fetch_liiga(now), need)
+                print(f"liiga.fi: results found for {len(own)} of {len(need)} bet(s)")
+            except Exception as e:  # noqa: BLE001  (a results site being down must not stop the scan)
+                print("liiga.fi results not available:", e)
+        settled += E.paper_settle(paper, own, now, no_scores)  # voids games that never got a result
+        settled += E.settle_unscored(paper, own)
 
     # 3. fetch odds for as many leagues as the monthly credits allow
     cost = len(CFG["markets"]) * len(CFG["regions"].split(","))
@@ -281,7 +303,7 @@ def main():
                    lambda league, a, b: [e for e in fx["odds"].get(league, [])],
                    lambda league, until: fx["odds"].get(league, []),
                    lambda league: fx.get("scores", {}).get(league, []),
-                   remaining_hint=fx.get("remaining"))
+                   remaining_hint=fx.get("remaining"), fetch_liiga=lambda now: fx.get("liiga", []))
     key = os.environ.get("ODDS_API_KEY")
     if not key:
         sys.exit("ODDS_API_KEY is not set (add it as a repository secret, see odds/README.md)")

@@ -150,8 +150,10 @@ Secrets used: `ODDS_API_KEY`, `INGEST_TOKEN`, `DASH_PASSWORD`, `TG_TOKEN`, `TG_C
   by closing line value (alerted price vs last fair price before kick-off), then by profit after a few hundred bets.
   The dashboard "What is working" table splits results by bookmaker, league, edge size, price source and trend.
 - **Settling** uses the scores endpoint (2 credits per league per day, only when needed). `icehockey_liiga` has no
-  results feed (`no_scores` in config): its bets close as "unscored" 6 hours after the start, and Aleksandrs enters the
-  result with Won / Lost / Void buttons on the dashboard.
+  results in the odds feed (`no_scores`): results come free from liiga.fi (`liiga_games` in scan.py, `liiga_scores` in
+  engine.py; final score incl. overtime and shootout, teams matched by name and start time). A bet still without a
+  result 30 hours after the start closes as "unscored" and Aleksandrs can enter it on the dashboard (Won / Lost / Void);
+  a late liiga.fi result still settles it (`settle_unscored`). A tied final score outside football is never settled.
 
 ## Coverage
 
@@ -182,7 +184,7 @@ KHL, DEL, Swiss and Czech hockey. Bookmakers licensed in Estonia but not in the 
 
 ## Working on it
 
-- Run `python tests/test_odds.py` after every change (12 tests, no network) and
+- Run `python tests/test_odds.py` after every change (13 tests, no network) and
   `python odds/scan.py --offline tests/odds_fixture.json` for a dry run that uses no credits; delete `odds/state.json` after.
 - The dashboard page is plain JS built by wrangler, which wraps functions in `__name()`; the page defines `__name`, keep it.
 - Push to `main`; the dashboard deploys by itself. To test a scan, run the "Odds scan" workflow and read its log.

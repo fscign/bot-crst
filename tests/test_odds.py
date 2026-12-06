@@ -195,7 +195,7 @@ def test_no_scores_league():
     ev["sport_key"] = "icehockey_liiga"
     E.paper_place(paper, E.analyse(ev, CFG, NOW, 1000)[1])
     assert E.paper_settle(paper, [], NOW + timedelta(hours=8), CFG["no_scores"]) == [], "not before the game ends"
-    done = E.paper_settle(paper, [], NOW + timedelta(hours=12), CFG["no_scores"])
+    done = E.paper_settle(paper, [], NOW + timedelta(hours=36), CFG["no_scores"])
     assert done[0]["result"] == "unscored" and paper["bankroll"] == 1000 and paper["open"] == []
     s = E.paper_summary(paper)
     assert s["staked"] == 0 and s["roi"] is None and s["bets"] == 1, "kept in the test, no profit or loss"
@@ -235,6 +235,37 @@ def test_hockey_draw_and_measured_clv():
     assert not E.clv_measured(p2["open"][0]) and E.paper_summary(p2)["clv_measured"] == 0
     E.paper_update_close(p2, [r2], NOW + timedelta(minutes=60))
     assert E.clv_measured(p2["open"][0]) and E.paper_summary(p2)["clv_measured"] == 1
+
+
+def test_liiga_results():
+    paper = E.new_paper(CFG, NOW)
+    ev = event(book("pinnacle", {"Arsenal": 2.00, "Chelsea": 1.86}), book("coolbet", {"Arsenal": 2.20, "Chelsea": 1.70}))
+    ev.update(sport_key="icehockey_liiga", home_team="Oulun Kärpät", away_team="Vaasan Sport")
+    for bm in ev["bookmakers"]:
+        for o in bm["markets"][0]["outcomes"]:
+            o["name"] = {"Arsenal": "Oulun Kärpät", "Chelsea": "Vaasan Sport"}[o["name"]]
+    E.paper_place(paper, E.analyse(ev, CFG, NOW, 1000)[1])
+    bet = paper["open"][0]
+    assert bet["outcome"] == "Oulun Kärpät"
+    game = lambda h, a, ended=True, hours=5: {"start": E.iso(NOW + timedelta(hours=hours)), "ended": ended,   # noqa: E731
+                                              "finishedType": "ENDED_DURING_WINNING_SHOT_COMPETITION",
+                                              "homeTeam": {"teamName": "Kärpät", "goals": h}, "awayTeam": {"teamName": "Sport", "goals": a}}
+    later = NOW + timedelta(hours=9)
+    assert E.liiga_scores([game(2, 2)], paper["open"]) == [], "still tied in the data: left for the dashboard"
+    assert E.liiga_scores([game(3, 2, ended=False)], paper["open"]) == []
+    assert E.liiga_scores([game(3, 2, hours=40)], paper["open"]) == [], "another day's game"
+    assert E.liiga_scores([{**game(3, 2), "awayTeam": {"teamName": "Ilves", "goals": 2}}], paper["open"]) == []
+    assert E.paper_settle(paper, [], later, CFG["no_scores"]) == [], "waits for a result before closing as unscored"
+    done = E.paper_settle(paper, E.liiga_scores([game(3, 2)], paper["open"]), later, CFG["no_scores"])
+    assert done[0]["result"] == "win" and paper["bankroll"] > 1000, "a shootout win counts"
+    # a bet already closed as unscored still gets its result when it arrives
+    p2 = E.new_paper(CFG, NOW)
+    E.paper_place(p2, E.analyse(ev, CFG, NOW, 1000)[1])
+    E.paper_settle(p2, [], NOW + timedelta(hours=40), CFG["no_scores"])
+    assert p2["settled"][0]["result"] == "unscored"
+    assert E.settle_unscored(p2, E.liiga_scores([game(1, 4)], p2["settled"]))[0]["result"] == "lose" and p2["bankroll"] < 1000
+    assert E.result_of({"market": "h2h", "outcome": "A", "sport": "icehockey_nhl"},
+                       {"home_team": "A", "away_team": "B", "scores": [{"name": "A", "score": "2"}, {"name": "B", "score": "2"}]}) is None
 
 
 def test_budget():
