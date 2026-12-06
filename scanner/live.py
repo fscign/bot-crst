@@ -246,8 +246,18 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
                 live["skipped"] = (live["skipped"] + [pid])[-200:]
                 skipped.append(f"{tr['symbol']}: {why}")
                 continue
+            exposure = sum(lt["size"] * prices.get(lt["contract"], lt["entry"]) for lt in live["trades"].values())
+            if eq and exposure + size * price > eq * cfg.get("max_leverage", 1.8):
+                live["skipped"] = (live["skipped"] + [pid])[-200:]
+                skipped.append(f"{tr['symbol']}: would exceed the leverage limit")
+                continue
             side, back = ("buy", "sell") if sign == 1 else ("sell", "buy")
-            entry = client.send(orderType="mkt", symbol=sym, side=side, size=size, cliOrdId=f"b{pid}-e")
+            try:
+                entry = client.send(orderType="mkt", symbol=sym, side=side, size=size, cliOrdId=f"b{pid}-e")
+            except Exception as e:                   # refused (funds, leverage cap): skip this trade only
+                live["skipped"] = (live["skipped"] + [pid])[-200:]
+                skipped.append(f"{tr['symbol']}: Kraken refused the order ({str(e)[:60]})")
+                continue
             try:
                 st = client.send(orderType="stp", symbol=sym, side=back, size=size,
                                  stopPrice=_tick(tr["stop"], inst.get("tickSize")), triggerSignal="last",

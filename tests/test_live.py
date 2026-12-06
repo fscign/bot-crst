@@ -140,6 +140,16 @@ def test_auto_scale():
     assert abs(k.sent[0]["size"] - 0.17) < 1e-9                          # 300 USD x 0.058 / 100
 
 
+def test_leverage_limit_and_refusal():
+    k, acc = Fake(equity=100.0), {"open": [trade(notional=300.0)]}       # 3x the account
+    assert "leverage limit" in run(acc, k) and not k.sent
+    class Refuse(Fake):
+        def send(self, **p):
+            raise RuntimeError("order refused: insufficientAvailableFunds")
+    k, acc = Refuse(), {"open": [trade()]}
+    assert "refused" in run(acc, k) and not acc["live"]["trades"]
+
+
 def test_signature_shape():
     k = live.Kraken("demo", "key", base64.b64encode(b"secret").decode())
     a = k._sign("/derivatives/api/v3/sendorder", "symbol=PF_XBTUSD", "1")
