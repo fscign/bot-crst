@@ -16,7 +16,8 @@ The trading bot section comes first, then Odds watch.
 # Trading signal bot
 
 Read `MAINTENANCE.md` (how it works, upkeep) and `research/RESULTS.md` (what was tested and why the rules are what they
-are) before changing anything. A signal and paper-trading bot: it never places real trades.
+are) before changing anything. A signal and paper-trading bot. Since 6 Dec 2026 it can copy chosen paper trades to Kraken Futures (`scanner/live.py`,
+config `live`), in DEMO mode only until Aleksandrs decides otherwise; see MAINTENANCE.md "Kraken copying".
 
 ## How it runs
 - **Scanner** (`scanner/scan.py`) in GitHub Actions (`scan.yml`), started every 15 minutes by the dashboard Worker's
@@ -88,7 +89,7 @@ sources may hold the same coin at the same time.
 - Aleksandrs wants a profitable, smart bot; be honest that nothing here has been shown to beat an index fund.
 
 ## Working on it
-- `python tests/test_paper.py` and `python tests/test_tg.py` after every change (no network).
+- `python tests/test_paper.py`, `python tests/test_tg.py` and `python tests/test_live.py` after every change (no network).
 - `python scanner/scan.py --demo` runs offline on random data. `cd worker && npx wrangler dev --local` (needs
   `worker/.dev.vars` with `INGEST_TOKEN` and `DASH_PASSWORD`) serves the dashboard locally. Delete `data/paper.json`,
   `data/latest.json` and `.wrangler` afterwards.

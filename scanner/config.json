@@ -190,5 +190,22 @@
     ],
     "account": "crypto",
     "account_title": "Crypto (bot rule + Telegram)"
+  },
+  "live": {
+    "_note": "Copies chosen paper trades to Kraken Futures. mode demo = fake money (KRAKEN_DEMO_* secrets); real needs KRAKEN_* secrets and Aleksandrs's decision. scale = live size / paper size.",
+    "enabled": true,
+    "mode": "demo",
+    "account": "crypto",
+    "sources": [
+      "Telegram: IZ signals bot 4h",
+      "Telegram: IZ signals bot 1h",
+      "Telegram: Miloslavski",
+      "Telegram: the 📈 channel"
+    ],
+    "scale": 1.0,
+    "max_slip_pct": 0.5,
+    "max_age_minutes": 30,
+    "max_open": 5,
+    "max_daily_loss_pct": 5
   }
 }

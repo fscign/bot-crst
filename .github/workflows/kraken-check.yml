@@ -1,0 +1,47 @@
+name: Kraken check
+# Run by hand after adding the Kraken API keys. Checks the connection and the trading permission
+# by placing one small order far from the price and cancelling it at once. Prints no keys.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "demo or real"
+        default: demo
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Check Kraken
+        env:
+          MODE: ${{ inputs.mode }}
+          KRAKEN_DEMO_KEY: ${{ secrets.KRAKEN_DEMO_KEY }}
+          KRAKEN_DEMO_SECRET: ${{ secrets.KRAKEN_DEMO_SECRET }}
+          KRAKEN_KEY: ${{ secrets.KRAKEN_KEY }}
+          KRAKEN_SECRET: ${{ secrets.KRAKEN_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, time
+          sys.path.insert(0, "scanner")
+          import live
+          mode = os.environ.get("MODE") or "demo"
+          k = live.client_from_env(mode)
+          if k is None:
+              sys.exit(f"No {mode} keys found in the GitHub secrets.")
+          insts = k.instruments()
+          for s in ("BTCUSDT", "ETHUSDT", "SOLUSDT"):
+              print(s, "->", live.contract(s), "available" if live.contract(s) in insts else "NOT available")
+          print("Account value:", k.equity())
+          print("Open positions:", len(k.positions()), "| open orders:", len(k.orders()))
+          px = k.prices()["PF_XBTUSD"]
+          inst = insts["PF_XBTUSD"]
+          st = k.send(orderType="post", symbol="PF_XBTUSD", side="buy", size=0.0001,
+                      limitPrice=live._tick(px * 0.7, inst.get("tickSize")), cliOrdId=f"check-{int(time.time())}")
+          k.cancel(st["order_id"])
+          print("Test order placed and cancelled: trading permission works.")
+          PY

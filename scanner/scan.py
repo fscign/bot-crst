@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import signal_bot as sb  # indicators, scoring, news, leverage (shared with the local version)
 import paper
 import tg_signals
+import live
 import context as ctxmod
 
 HERE = Path(__file__).resolve().parent
@@ -627,6 +628,18 @@ def main() -> None:
                 import traceback
                 traceback.print_exc()
                 print(f"Telegram feed skipped this scan: {e}")
+        # copy chosen paper trades to Kraken Futures (demo until switched to real)
+        lcfg = cfg.get("live", {})
+        lacc = pstate["accounts"].get(lcfg.get("account", "crypto"))
+        if lcfg and lacc is not None and not args.demo:
+            client = live.client_from_env(lcfg.get("mode", "demo"))
+            if client is None:
+                print(f"Kraken ({lcfg.get('mode', 'demo')}): no API keys in the secrets yet, nothing copied")
+            else:
+                try:
+                    print(live.sync(lacc, lcfg, client, paper.source_of))
+                except Exception as e:
+                    print(f"Kraken copy skipped this scan: {type(e).__name__}: {str(e)[:150]}")
     except Exception as e:
         import traceback
         traceback.print_exc()

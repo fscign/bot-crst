@@ -61,6 +61,18 @@ log says "TG_SESSION is no longer valid": make a new session string with `tools/
 - **Changing paper rules does not reset the accounts.** Open trades keep the parameters they were opened with.
   "Reset the test" on the dashboard clears everything.
 
+## Kraken copying (added 6 Dec 2026)
+`scanner/live.py` copies chosen paper trades of the crypto account to Kraken Futures (config `live`). It starts in
+**demo** mode (fake money, secrets `KRAKEN_DEMO_KEY` / `KRAKEN_DEMO_SECRET` from demo-futures.kraken.com). Each scan:
+closes live trades whose paper trade closed, moves the stop when the paper stop moves, and copies NEW paper trades
+(under 30 minutes old, price within 0.5% of the paper entry) from the sources listed in `live.sources`, with the stop
+and one take-profit per target placed on the exchange. One live trade per coin. A failed stop order closes the trade
+at once; a 5% daily loss stops new trades. Events go to Telegram ("[DEMO] Kraken: ...") and `account.live`.
+Check the connection with the "Kraken check" workflow. Real money needs `mode: real`, the `KRAKEN_KEY` /
+`KRAKEN_SECRET` secrets (trade permission only, never withdrawal) and Aleksandrs's explicit decision; set `scale` to
+live capital / paper equity. Why Kraken: under MiCA (July 2026) Binance left the EU and only a few venues may offer
+crypto futures (needed for shorts) to EU retail; Kraken is one. Bybit EU is spot only.
+
 ## Known limits
 - Free data: stock prices are delayed about 15 minutes; Binance futures data (funding) is blocked from GitHub's servers.
 - Daily rules must decide once per daily bar; the engine enforces this via the bar time (`entry_bar`, `last_exit_bar`). Use the simple 200-day average, not the exponential one: the exponential one depends on how much history was downloaded and flipped between scans in live use.
