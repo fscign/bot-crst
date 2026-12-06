@@ -1,4 +1,5 @@
-"""Copy chosen paper trades to Kraken Futures (demo first, real money only when switched on).
+"""Copy chosen paper trades to Kraken Futures. Kraken retired its public demo on 14 July 2026, so this runs on
+the real account; Aleksandrs chose a 50 EUR test (6 Dec 2026). scale "auto" = live equity / paper balance.
 
 How it works, once per scan, after the paper account has been updated:
   1. A live trade whose paper trade has closed (or whose position is gone on Kraken) is closed:
@@ -213,7 +214,10 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
     if cfg.get("enabled") and not live.get("halted"):
         busy = {lt["contract"] for lt in live["trades"].values()}
         prices = client.prices()
-        scale = float(cfg.get("scale", 1.0))
+        scale = cfg.get("scale", "auto")
+        if scale == "auto":                      # same share of the account as the paper trade
+            scale = (eq or 0) / acc["balance"] if acc.get("balance") else 0
+        scale = float(scale)
         for pid, tr in paper_open.items():
             if pid in live["trades"] or pid in live.setdefault("skipped", []):
                 continue

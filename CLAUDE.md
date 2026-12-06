@@ -17,7 +17,8 @@ The trading bot section comes first, then Odds watch.
 
 Read `MAINTENANCE.md` (how it works, upkeep) and `research/RESULTS.md` (what was tested and why the rules are what they
 are) before changing anything. A signal and paper-trading bot. Since 6 Dec 2026 it can copy chosen paper trades to Kraken Futures (`scanner/live.py`,
-config `live`), in DEMO mode only until Aleksandrs decides otherwise; see MAINTENANCE.md "Kraken copying".
+config `live`), with a small REAL test account (50 EUR, his decision on 6 Dec 2026; Kraken has no public demo since July 2026).
+Nothing trades until the `KRAKEN_KEY` / `KRAKEN_SECRET` secrets exist; see MAINTENANCE.md "Kraken copying".
 
 ## How it runs
 - **Scanner** (`scanner/scan.py`) in GitHub Actions (`scan.yml`), started every 15 minutes by the dashboard Worker's

@@ -62,8 +62,9 @@ log says "TG_SESSION is no longer valid": make a new session string with `tools/
   "Reset the test" on the dashboard clears everything.
 
 ## Kraken copying (added 6 Dec 2026)
-`scanner/live.py` copies chosen paper trades of the crypto account to Kraken Futures (config `live`). It starts in
-**demo** mode (fake money, secrets `KRAKEN_DEMO_KEY` / `KRAKEN_DEMO_SECRET` from demo-futures.kraken.com). Each scan:
+`scanner/live.py` copies chosen paper trades of the crypto account to Kraken Futures (config `live`). Kraken retired its public demo
+(demo-futures.kraken.com) on 14 July 2026, so Aleksandrs chose a small REAL test: 50 EUR in a separate derivatives
+wallet, `mode: real`, `scale: auto` (live value / paper balance), secrets `KRAKEN_KEY` / `KRAKEN_SECRET`. Each scan:
 closes live trades whose paper trade closed, moves the stop when the paper stop moves, and copies NEW paper trades
 (under 30 minutes old, price within 0.5% of the paper entry) from the sources listed in `live.sources`, with the stop
 and one take-profit per target placed on the exchange. One live trade per coin. A failed stop order closes the trade

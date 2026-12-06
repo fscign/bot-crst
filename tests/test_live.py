@@ -134,6 +134,12 @@ def test_daily_loss_limit():
     assert "paused" in run(acc, k) and not k.sent
 
 
+def test_auto_scale():
+    k, acc = Fake(equity=58.0), {"open": [trade()], "balance": 1000.0}  # 58 USD live vs 1,000 paper
+    run(acc, k, scale="auto")
+    assert abs(k.sent[0]["size"] - 0.17) < 1e-9                          # 300 USD x 0.058 / 100
+
+
 def test_signature_shape():
     k = live.Kraken("demo", "key", base64.b64encode(b"secret").decode())
     a = k._sign("/derivatives/api/v3/sendorder", "symbol=PF_XBTUSD", "1")

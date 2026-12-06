@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "demo or real"
-        default: demo
+        description: "real (the demo was retired by Kraken)"
+        default: real
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -29,7 +29,7 @@ jobs:
           import os, sys, time
           sys.path.insert(0, "scanner")
           import live
-          mode = os.environ.get("MODE") or "demo"
+          mode = os.environ.get("MODE") or "real"
           k = live.client_from_env(mode)
           if k is None:
               sys.exit(f"No {mode} keys found in the GitHub secrets.")
