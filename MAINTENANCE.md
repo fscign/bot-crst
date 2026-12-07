@@ -74,6 +74,10 @@ Check the connection with the "Kraken check" workflow. Real money needs `mode: r
 live capital / paper equity. Why Kraken: under MiCA (July 2026) Binance left the EU and only a few venues may offer
 crypto futures (needed for shorts) to EU retail; Kraken is one. Bybit EU is spot only.
 
+Daily loss limit lesson (7 Dec 2026): the limit compared the account value with the day's start, so money moved
+OUT of the derivatives wallet (Aleksandrs bought GRAM) looked like an 8% loss and paused copying all day; 3 trades were
+missed. Fix: until the first live trade of the day, the start value follows the account (`opened_today`).
+
 ## Order book experiment (added 7 Dec 2026)
 Aleksandrs asked whether the bot reads buy and sell orders (the order book). It does not decide on it: research says
 book imbalance predicts only seconds to minutes ahead, walls are often fake, and there is no free history to backtest.

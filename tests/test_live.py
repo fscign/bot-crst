@@ -167,6 +167,19 @@ def test_book_snapshot():
     assert acc["open"][0]["book"]["agree"] < 0 and "book" not in acc["open"][1]
 
 
+def test_transfer_is_not_a_loss():
+    k, acc = Fake(equity=30.0), {"open": []}
+    run(acc, k)
+    k.eq = 25.0                                                           # money moved out, no trade today
+    acc["open"] = [trade(notional=20.0)]
+    run(acc, k)
+    assert not acc["live"].get("halted") and k.sent                       # still trades
+    k.eq = 22.0                                                           # a real loss after trading: halt
+    acc["open"] = []
+    run(acc, k)
+    assert acc["live"]["halted"]
+
+
 def test_signature_shape():
     k = live.Kraken("demo", "key", base64.b64encode(b"secret").decode())
     a = k._sign("/derivatives/api/v3/sendorder", "symbol=PF_XBTUSD", "1")

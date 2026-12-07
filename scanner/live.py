@@ -206,7 +206,10 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
     if eq is not None:
         live["equity"] = round(eq, 2)
         if live.get("day") != day:
-            live.update(day=day, day_start=eq, halted=False)
+            live.update(day=day, day_start=eq, halted=False, opened_today=0)
+        elif not live["trades"] and not live.get("opened_today"):
+            # nothing traded yet today: any change in value is money moved in or out, not a trading loss
+            live.update(day_start=eq, halted=False)
         limit = cfg.get("max_daily_loss_pct", 5)
         if not live.get("halted") and live.get("day_start") and eq < live["day_start"] * (1 - limit / 100):
             live["halted"] = True
@@ -295,6 +298,7 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
                                    "entry_order": entry.get("order_id"), "stop_order": st.get("order_id")}
             busy.add(sym)
             opened_now += 1
+            live["opened_today"] = live.get("opened_today", 0) + 1
             event(f"opened {tr['side']} {sym} size {size} near {price:g}, stop {tr['stop']:g}, "
                   f"{len(parts)} target(s) ({source_of(tr).removeprefix('Telegram: ')})")
     state = "on" if cfg.get("enabled") else "off"
