@@ -134,7 +134,7 @@ Secrets used: `ODDS_API_KEY`, `INGEST_TOKEN`, `DASH_PASSWORD`, `TG_TOKEN`, `TG_C
   also be positive against each reference alone.
 - **Fallback**: no sharp price, then the median de-vigged price of at least 6 other bookmakers. Stricter: 6% minimum
   edge instead of 3%, half stake. Alerts say so.
-- **Value bet**: one of `my_books` (Coolbet, Betsson as proxy for Betsafe.ee, Unibet Sweden as proxy for Unibet.ee)
+- **Value bet**: one of `my_books` (Coolbet, Betsson as proxy for Betsafe.ee)
   pays 3% to 15% above fair, odds 1.30 to 6.00, both prices refreshed in the last 20 minutes, game at least 10 minutes away.
   Above 15% is treated as a stale or wrong price and dropped.
 - **Arbitrage**: best prices across `my_books` (at least two different bookmakers) return more than the stake.
@@ -171,9 +171,11 @@ KHL, DEL, Swiss and Czech hockey. Bookmakers licensed in Estonia but not in the 
 ## Decisions Aleksandrs made
 
 - Alerts: value bets, arbitrage and a best-price table.
-- Bookmakers he has or will open: Coolbet, Olybet, Betsafe, Optibet, and (2 Dec 2026) he chose to focus on **Unibet**,
-  which produced 34 of the first 39 paper bets. Unibet prices come from the Swedish site `unibet_se` (Kambi, the same
-  platform as unibet.ee); he should spot-check that unibet.ee shows the same prices.
+- Bookmakers he has or will open: Coolbet, Olybet, Betsafe, Optibet. Unibet (`unibet_se`, the Swedish site) was the
+  main alert source at first, but on 7 Dec 2026 a side-by-side check showed unibet.ee pays far less (payout about 93.5%
+  vs about 97.5% on unibet.se, draws and underdogs 5 to 15% lower), so it was removed from `my_books` at his request.
+  Same check (Serie A, 3 games): Coolbet ~96.3%, Olybet ~96.2%, Optibet ~94.6%, Betsafe ~94.3%, Unibet.ee ~93.5%.
+  Never use one country's site of a bookmaker as a proxy for another's without checking prices side by side.
 - Free data plan (500 credits a month) to start; he is open to the 30 USD plan (20,000 credits) if the paper test
   shows value. Upgrade steps are in `odds/README.md`.
 - Sports chosen by default when he did not pick: football, basketball, hockey. Tennis left out.
