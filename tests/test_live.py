@@ -137,7 +137,10 @@ def test_daily_loss_limit():
 def test_auto_scale():
     k, acc = Fake(equity=58.0), {"open": [trade()], "balance": 1000.0}  # 58 USD live vs 1,000 paper
     run(acc, k, scale="auto")
-    assert abs(k.sent[0]["size"] - 0.17) < 1e-9                          # 300 USD x 0.058 / 100
+    assert abs(k.sent[0]["size"] - 0.17) < 1e-9
+    k, acc = Fake(equity=58.0), {"open": [trade()], "balance": 1000.0}
+    run(acc, k, scale="auto", risk_mult=2)
+    assert abs(k.sent[0]["size"] - 0.34) < 1e-9                          # 300 USD x 0.058 / 100
 
 
 def test_leverage_limit_and_refusal():

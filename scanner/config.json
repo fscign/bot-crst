@@ -192,7 +192,7 @@
     "account_title": "Crypto (bot rule + Telegram)"
   },
   "live": {
-    "_note": "Copies chosen paper trades to Kraken Futures with REAL money (Kraken closed its demo in July 2026). Aleksandrs chose a small test (50 EUR, 6 Dec 2026). Nothing trades until the KRAKEN_KEY / KRAKEN_SECRET secrets exist. scale auto = live account value / paper balance, so each trade risks the same share as on paper. Set enabled false to stop new trades. max_leverage: open positions never above 1.8x the live account (EU caps leverage on perpetuals for retail).",
+    "_note": "Copies chosen paper trades to Kraken Futures with REAL money (Kraken closed its demo in July 2026). Aleksandrs chose a small test (about 30 USDC, 6-7 Dec 2026). Nothing trades without the KRAKEN_KEY / KRAKEN_SECRET secrets. scale auto = live value / paper balance; risk_mult 2 = twice the paper risk share (his request for a bit more aggressive, 7 Dec). max_leverage 3 = open positions never above 3x the account; Kraken itself may refuse earlier under EU caps, then the trade is skipped and reported on Telegram. Daily loss limit 8%. Set enabled false to stop new trades.",
     "enabled": true,
     "mode": "real",
     "account": "crypto",
@@ -206,7 +206,8 @@
     "max_slip_pct": 0.5,
     "max_age_minutes": 30,
     "max_open": 5,
-    "max_daily_loss_pct": 5,
-    "max_leverage": 1.8
+    "max_daily_loss_pct": 8,
+    "max_leverage": 3.0,
+    "risk_mult": 2.0
   }
 }

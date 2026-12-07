@@ -217,7 +217,7 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
         scale = cfg.get("scale", "auto")
         if scale == "auto":                      # same share of the account as the paper trade
             scale = (eq or 0) / acc["balance"] if acc.get("balance") else 0
-        scale = float(scale)
+        scale = float(scale) * float(cfg.get("risk_mult", 1.0))
         for pid, tr in paper_open.items():
             if pid in live["trades"] or pid in live.setdefault("skipped", []):
                 continue
@@ -245,11 +245,14 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
             if why:
                 live["skipped"] = (live["skipped"] + [pid])[-200:]
                 skipped.append(f"{tr['symbol']}: {why}")
+                if why == "trade too small for Kraken":
+                    event(f"missed {tr['side']} {sym}: {why} (needs a bigger account)")
                 continue
             exposure = sum(lt["size"] * prices.get(lt["contract"], lt["entry"]) for lt in live["trades"].values())
             if eq and exposure + size * price > eq * cfg.get("max_leverage", 1.8):
                 live["skipped"] = (live["skipped"] + [pid])[-200:]
                 skipped.append(f"{tr['symbol']}: would exceed the leverage limit")
+                event(f"missed {tr['side']} {sym}: not enough funds (open trades already use the limit)")
                 continue
             side, back = ("buy", "sell") if sign == 1 else ("sell", "buy")
             try:
@@ -257,6 +260,7 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
             except Exception as e:                   # refused (funds, leverage cap): skip this trade only
                 live["skipped"] = (live["skipped"] + [pid])[-200:]
                 skipped.append(f"{tr['symbol']}: Kraken refused the order ({str(e)[:60]})")
+                event(f"missed {tr['side']} {sym}: Kraken refused the order ({str(e)[:60]})")
                 continue
             try:
                 st = client.send(orderType="stp", symbol=sym, side=back, size=size,
