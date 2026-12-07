@@ -17,8 +17,12 @@ jobs:
           P = json.load(open("paper.json"))
           for name, A in [("main", P)] + list((P.get("accounts") or {}).items()):
               print(f"=== {name}: {A.get('title')} started {A.get('started')} balance {A.get('balance')} stats {A.get('stats')}")
+              unreal = sum(t["notional"] * ((t.get("last") or t["entry"]) / t["entry"] - 1) * (1 if t["side"] == "long" else -1)
+                           for t in A.get("open", []) if not t.get("pending"))
+              print(f"VALUE {name}: balance {A.get('balance')} + open {round(unreal, 2)} = {round((A.get('balance') or 0) + unreal, 2)}"
+                    f" | invested {round(sum(t['notional'] for t in A.get('open', [])), 2)} in {len(A.get('open', []))} positions")
               for t in A.get("closed", []):
                   print("C", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t["closed"], t["entry"], t["exit"], t["reason"], t["pnl"], t.get("r"), t.get("margin"))
               for t in A.get("open", []):
-                  print("O", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t["entry"], t.get("last"), round(t["stop"], 4), t.get("stop0"), t.get("atr"), t.get("exit_setup"), t.get("trail_atr"))
+                  print("O", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t.get("notional"), t["entry"], t.get("last"), round(t["stop"], 4), t.get("stop0"), t.get("atr"), t.get("exit_setup"), t.get("trail_atr"))
           PY
