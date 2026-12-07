@@ -632,6 +632,12 @@ def main() -> None:
         lcfg = cfg.get("live", {})
         lacc = pstate["accounts"].get(lcfg.get("account", "crypto"))
         if lcfg and lacc is not None and not args.demo:
+            try:                                   # order book snapshots on new trades (experiment, no trading)
+                n = live.record_books(lacc, live.Kraken(lcfg.get("mode", "real"), "", ""))
+                if n:
+                    print(f"Order book snapshot saved for {n} new trade(s)")
+            except Exception as e:
+                print(f"Order book snapshot skipped: {type(e).__name__}")
             client = live.client_from_env(lcfg.get("mode", "demo"))
             if client is None:
                 print(f"Kraken ({lcfg.get('mode', 'demo')}): no API keys in the secrets yet, nothing copied")

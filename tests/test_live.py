@@ -153,6 +153,20 @@ def test_leverage_limit_and_refusal():
     assert "refused" in run(acc, k) and not acc["live"]["trades"]
 
 
+def test_book_snapshot():
+    bids = [[99.9, 10], [99.6, 10], [98.0, 100]]          # 98 is outside 0.5% of the mid
+    asks = [[100.1, 5], [100.4, 5], [102.0, 100]]
+    snap = live.book_snapshot(bids, asks, "short")
+    assert snap["bid_usd"] == round(99.9 * 10 + 99.6 * 10) and snap["ask_usd"] == round(100.1 * 5 + 100.4 * 5)
+    assert snap["imb"] > 0 and snap["agree"] == -snap["imb"]   # buyers heavier: disagrees with a short
+    class Book(Fake):
+        def orderbook(self, sym):
+            return {"bids": bids, "asks": asks}
+    acc = {"open": [trade(), trade(id="old", opened=(NOW - timedelta(hours=3)).isoformat())]}
+    assert live.record_books(acc, Book(), now=NOW) == 1
+    assert acc["open"][0]["book"]["agree"] < 0 and "book" not in acc["open"][1]
+
+
 def test_signature_shape():
     k = live.Kraken("demo", "key", base64.b64encode(b"secret").decode())
     a = k._sign("/derivatives/api/v3/sendorder", "symbol=PF_XBTUSD", "1")

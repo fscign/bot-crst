@@ -70,6 +70,9 @@ class Kraken:
         return {t["symbol"].upper(): float(t.get("markPrice") or t.get("last") or 0)
                 for t in self.call("GET", "tickers", private=False).get("tickers", []) if t.get("symbol")}
 
+    def orderbook(self, symbol: str) -> dict:
+        return self.call("GET", "orderbook", {"symbol": symbol}, private=False).get("orderBook", {})
+
     def positions(self) -> dict:
         """symbol -> signed size (+ long, - short)."""
         out = {}
@@ -302,3 +305,43 @@ def sync(acc: dict, cfg: dict, client, source_of, now: datetime | None = None, n
     if skipped:
         line += " [" + "; ".join(skipped[:5]) + "]"
     return line
+
+
+def book_snapshot(bids: list, asks: list, side: str) -> dict | None:
+    """Buy vs sell volume near the price. imb = (bids - asks) / (bids + asks) within 0.5% of the mid price;
+    agree = imb in the trade's direction (+ means the book leans the same way as the trade)."""
+    bids = sorted(((float(p), float(q)) for p, q in bids), reverse=True)
+    asks = sorted((float(p), float(q)) for p, q in asks)
+    if not bids or not asks:
+        return None
+    mid = (bids[0][0] + asks[0][0]) / 2
+    out = {"spread_pct": round((asks[0][0] - bids[0][0]) / mid * 100, 4)}
+    for band in (0.5, 1.0):
+        b = sum(p * q for p, q in bids if p >= mid * (1 - band / 100))
+        a = sum(p * q for p, q in asks if p <= mid * (1 + band / 100))
+        key = "" if band == 0.5 else "_1pct"
+        out["bid_usd" + key], out["ask_usd" + key] = round(b), round(a)
+        out["imb" + key] = round((b - a) / (b + a), 3) if b + a else 0.0
+    out["agree"] = round(out["imb"] * (1 if side == "long" else -1), 3)
+    return out
+
+
+def record_books(acc: dict, client, now: datetime | None = None, max_age_minutes: int = 30) -> int:
+    """Experiment (7 Dec 2026, Aleksandrs's idea): store a Kraken order book snapshot on every new crypto
+    paper trade. Changes no trade. Judge after 50+ closed trades: do trades the book agreed with do better?"""
+    now = now or datetime.now(UTC)
+    done = 0
+    for tr in acc.get("open", []):
+        if tr.get("pending") or tr.get("book") is not None:
+            continue
+        age = (now - datetime.fromisoformat(tr["opened"].replace("Z", "+00:00"))).total_seconds() / 60
+        if age > max_age_minutes:
+            continue
+        try:
+            ob = client.orderbook(contract(tr["symbol"]))
+            snap = book_snapshot(ob.get("bids", []), ob.get("asks", []), tr["side"])
+        except Exception:
+            snap = None
+        tr["book"] = snap or {}
+        done += 1 if snap else 0
+    return done

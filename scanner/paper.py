@@ -219,6 +219,8 @@ def settle(state: dict, tr: dict, price: float, reason: str, t: datetime, cfg: d
     done = {k: tr[k] for k in ("id", "symbol", "name", "kind", "tf", "side", "rule", "label", "opened", "entry", "lev")}
     done.update(margin=tr["size0"], exit=price, closed=now_iso(t), reason=reason, pnl=pnl, r=r,
                 pct=round(pnl / tr["size0"] * 100, 1), balance=state["balance"])
+    if tr.get("book"):
+        done["book"] = tr["book"]                # order book snapshot at entry (experiment, see live.py)
     state["closed"].append(done)
     state["closed"] = state["closed"][-cfg["keep_closed"]:]
     return done

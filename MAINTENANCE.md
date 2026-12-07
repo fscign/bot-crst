@@ -74,6 +74,14 @@ Check the connection with the "Kraken check" workflow. Real money needs `mode: r
 live capital / paper equity. Why Kraken: under MiCA (July 2026) Binance left the EU and only a few venues may offer
 crypto futures (needed for shorts) to EU retail; Kraken is one. Bybit EU is spot only.
 
+## Order book experiment (added 7 Dec 2026)
+Aleksandrs asked whether the bot reads buy and sell orders (the order book). It does not decide on it: research says
+book imbalance predicts only seconds to minutes ahead, walls are often fake, and there is no free history to backtest.
+Instead `live.record_books()` stores a Kraken Futures order book snapshot (buy vs sell USD within 0.5% and 1% of the
+mid price, `agree` = imbalance in the trade's direction) on every new crypto paper trade, and the closed trade keeps it.
+It changes no trade. "Diagnose paper test" prints lines "BOOK crypto: book agreed / neutral / disagreed" with average R.
+Judge after 50+ closed trades with a snapshot; only if "agreed" clearly beats "disagreed" consider using it as a filter.
+
 ## Known limits
 - Free data: stock prices are delayed about 15 minutes; Binance futures data (funding) is blocked from GitHub's servers.
 - Daily rules must decide once per daily bar; the engine enforces this via the bar time (`entry_bar`, `last_exit_bar`). Use the simple 200-day average, not the exponential one: the exponential one depends on how much history was downloaded and flipped between scans in live use.

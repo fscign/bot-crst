@@ -22,7 +22,14 @@ jobs:
               print(f"VALUE {name}: balance {A.get('balance')} + open {round(unreal, 2)} = {round((A.get('balance') or 0) + unreal, 2)}"
                     f" | invested {round(sum(t['notional'] for t in A.get('open', [])), 2)} in {len(A.get('open', []))} positions")
               for t in A.get("closed", []):
-                  print("C", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t["closed"], t["entry"], t["exit"], t["reason"], t["pnl"], t.get("r"), t.get("margin"))
+                  print("C", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t["closed"], t["entry"], t["exit"], t["reason"], t["pnl"], t.get("r"), t.get("margin"), "book", (t.get("book") or {}).get("agree"))
+              bk = [t for t in A.get("closed", []) if (t.get("book") or {}).get("agree") is not None]
+              if bk:
+                  for name2, grp in (("book agreed", [t for t in bk if t["book"]["agree"] > 0.1]),
+                                     ("book neutral", [t for t in bk if -0.1 <= t["book"]["agree"] <= 0.1]),
+                                     ("book disagreed", [t for t in bk if t["book"]["agree"] < -0.1])):
+                      if grp:
+                          print(f"BOOK {name}: {name2}: {len(grp)} trades, avg R {sum(t['r'] for t in grp) / len(grp):.2f}, won {sum(t['pnl'] > 0 for t in grp)}")
               for t in A.get("open", []):
                   print("O", t["symbol"], t["tf"], t["side"], t.get("rule"), t["opened"], t.get("notional"), t["entry"], t.get("last"), round(t["stop"], 4), t.get("stop0"), t.get("atr"), t.get("exit_setup"), t.get("trail_atr"))
           PY

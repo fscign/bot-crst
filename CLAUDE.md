@@ -81,6 +81,9 @@ answers are split into two sources, "IZ signals bot 1h" and "IZ signals bot 4h" 
 record and stake. Channels of one author share a `group` (Miloslavski + 📈), so one coin opens one trade there; other
 sources may hold the same coin at the same time.
 
+**Order book experiment (7 Dec 2026):** every new crypto paper trade stores a Kraken order book snapshot (`book`,
+`agree`); no trading effect. Judge after 50+ closed trades via the BOOK lines of "Diagnose paper test".
+
 ## Lessons that must not be lost
 - Live bug (Nov 2026): the 200-day EXPONENTIAL average depended on how much history Yahoo returned, so it flipped
   between scans and created ~20 fake trades. Daily rules must use stable inputs and decide once per daily bar
