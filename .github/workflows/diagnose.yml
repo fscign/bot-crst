@@ -17,6 +17,11 @@ jobs:
           P = json.load(open("paper.json"))
           for name, A in [("main", P)] + list((P.get("accounts") or {}).items()):
               print(f"=== {name}: {A.get('title')} started {A.get('started')} balance {A.get('balance')} stats {A.get('stats')}")
+              L = A.get("live")
+              if L:
+                  print(f"LIVE {name}: mode {L.get('mode')} equity {L.get('equity')} day {L.get('day')} day_start {L.get('day_start')} halted {L.get('halted')} open {len(L.get('trades', {}))} closed {len(L.get('closed', []))}")
+                  for ev in L.get("events", [])[-15:]:
+                      print("LIVE-EVENT", ev.get("time"), ev.get("text"))
               unreal = sum(t["notional"] * ((t.get("last") or t["entry"]) / t["entry"] - 1) * (1 if t["side"] == "long" else -1)
                            for t in A.get("open", []) if not t.get("pending"))
               print(f"VALUE {name}: balance {A.get('balance')} + open {round(unreal, 2)} = {round((A.get('balance') or 0) + unreal, 2)}"
