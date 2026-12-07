@@ -37,6 +37,8 @@ jobs:
           for s in ("BTCUSDT", "ETHUSDT", "SOLUSDT"):
               print(s, "->", live.contract(s), "available" if live.contract(s) in insts else "NOT available")
           print("Account value:", k.equity())
+          ob = k.orderbook("PF_XBTUSD")
+          print("BTC order book now (long view):", live.book_snapshot(ob.get("bids", []), ob.get("asks", []), "long"))
           print("Open positions:", len(k.positions()), "| open orders:", len(k.orders()))
           px = k.prices()["PF_XBTUSD"]
           inst = insts["PF_XBTUSD"]
