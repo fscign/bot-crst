@@ -127,11 +127,14 @@ def test_closed_on_exchange():
 
 
 def test_daily_loss_limit():
-    k, acc = Fake(), {"open": []}
+    k, acc = Fake(), {"open": [trade(id="first")]}
+    run(acc, k)                                                           # one trade opened today
+    acc["open"] = []
+    k.eq = 9400                                                           # -6% after trading today
     run(acc, k)
-    k.eq = 9400                                                           # -6% today
+    n = len(k.sent)
     acc["open"] = [trade()]
-    assert "paused" in run(acc, k) and not k.sent
+    assert "paused" in run(acc, k, max_daily_loss_pct=5) and len(k.sent) == n
 
 
 def test_auto_scale():
