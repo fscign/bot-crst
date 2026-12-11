@@ -135,6 +135,26 @@ def describe(a, now):
     return f"ARBITRAGE +{a['profit'] * 100:.2f}%{market}\n{head} ({until_start(a['start'], now)})\n{legs}"
 
 
+def print_fair_board(board, now):
+    """Fair prices of the next 3 days in the log (public repo: prices only, nothing personal),
+    so they can be read when the dashboard cannot be opened."""
+    lines = []
+    for league, b in board.items():
+        for r in b.get("rows", []):
+            start = E.parse_time(r["start"])
+            if not now < start < now + timedelta(days=3):
+                continue
+            for m in r["markets"]:
+                if not m.get("source"):
+                    continue
+                fair = " / ".join(f"{o['name']} {o['fair']:.2f}" for o in m["outcomes"] if o.get("fair"))
+                lines.append(f"  {start.astimezone(ZoneInfo(CFG['timezone'])):%a %d %H:%M} {r['league'][:22]:22} "
+                             f"{r['home']} v {r['away']} [{m['market']}] {fair} (scanned {b['scanned'][5:16]}Z)")
+    print(f"fair prices, next 3 days ({len(lines)} markets):")
+    for line in sorted(lines):
+        print(line)
+
+
 def print_paper_report(paper, summary):
     """Paper-test numbers in the log, so they can be read without the dashboard password."""
     print("paper test:", json.dumps(summary))
@@ -290,6 +310,7 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
     )
     save_state(state)
     print_paper_report(paper, state["summary"])
+    print_fair_board(board, now)
     print(f"{len(fresh_alerts)} alert(s) in this scan, {len(new)} new, {len(placed)} paper bet(s) placed, {len(settled)} settled")
     return state
 
