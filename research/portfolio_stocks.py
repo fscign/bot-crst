@@ -17,7 +17,10 @@ had not tested yet, as monthly long-only stock portfolios.
 Monthly rebalance at month end, trades at that day's close, 0.05% cost per side on what changes, cash earns 0.
 Three periods by time: A (oldest 50%), B (next 25%), C (latest 25%, the holdout).
 Caveat: the stock list is today's liquid names, so every stock strategy is flattered against SPY; compare the
-strategies with EQUAL first, then with SPY. Writes research/portfolio_stocks.csv.
+strategies with EQUAL first, then with SPY. First run (16 Dec): US momentum showed +54% a year, which is that bias
+(today's list holds the stocks that became big by rising). So a third market, "us_sp500_pit", only lets a strategy
+pick stocks that were in the S&P 500 on that day (membership rebuilt from Wikipedia's dated list of changes). Stocks
+that were taken over or delisted often have no Yahoo prices and drop out, so some bias remains. Writes research/portfolio_stocks.csv.
 """
 from __future__ import annotations
 
@@ -48,7 +51,62 @@ def load(demo: bool) -> tuple[dict[str, pd.DataFrame], pd.Series]:
     spy = scan.yahoo_batch(["SPY"], "10y", "1d")["SPY"]["close"]
     us = {t: d for t, d in data.items() if "." not in t}
     eu = {t: d for t, d in data.items() if "." in t}
-    return {"us": us, "eu": eu}, spy
+    out = {"us": us, "eu": eu}
+    try:                                            # point-in-time S&P 500 (less survivorship bias)
+        now, events = sp500_membership()
+        oldest = pd.Timestamp.now() - pd.DateOffset(years=10)
+        ever = set(now)
+        for d, a, b in events:
+            if d >= oldest:
+                ever |= a | b
+        pit = scan.yahoo_batch(sorted(ever), "10y", "1d")
+        missing = len(ever) - len(pit)
+        print(f"S&P 500 point in time: {len(ever)} tickers were members in the last 10 years, "
+              f"{len(pit)} with prices ({missing} without, mostly taken over or delisted)", flush=True)
+        out["us_sp500_pit"] = (pit, lambda day: members_on(day, now, events))
+    except Exception as e:
+        print(f"Point-in-time S&P 500 skipped: {type(e).__name__}: {e}", flush=True)
+    return out, spy
+
+
+def sp500_membership() -> tuple[set[str], list[tuple[pd.Timestamp, set[str], set[str]]]]:
+    """Today's S&P 500 and its dated changes (added, removed) from Wikipedia, newest first."""
+    import io
+    import urllib.request
+    req = urllib.request.Request("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
+                                 headers={"User-Agent": "Mozilla/5.0 research"})
+    html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+    tables = pd.read_html(io.StringIO(html))
+    fix = lambda t: str(t).strip().replace(".", "-")
+    now = {fix(t) for t in tables[0]["Symbol"]}
+    ch = tables[1]
+    ch.columns = [" ".join(str(x) for x in c if "Unnamed" not in str(x)).strip() if isinstance(c, tuple) else str(c)
+                  for c in ch.columns]
+    date_col = [c for c in ch.columns if "Date" in c][0]
+    add_col = [c for c in ch.columns if c.startswith("Added") and "Ticker" in c][0]
+    rem_col = [c for c in ch.columns if c.startswith("Removed") and "Ticker" in c][0]
+    events: dict[pd.Timestamp, tuple[set, set]] = {}
+    for _, r in ch.iterrows():
+        d = pd.to_datetime(r[date_col], errors="coerce")
+        if pd.isna(d):
+            continue
+        a, b = events.setdefault(d.normalize(), (set(), set()))
+        if isinstance(r[add_col], str) and r[add_col].strip():
+            a.add(fix(r[add_col]))
+        if isinstance(r[rem_col], str) and r[rem_col].strip():
+            b.add(fix(r[rem_col]))
+    return now, sorted(((d, a, b) for d, (a, b) in events.items()), key=lambda x: x[0], reverse=True)
+
+
+def members_on(date: pd.Timestamp, now: set[str], events) -> set[str]:
+    """Walk back from today: undo every change made after `date`."""
+    m = set(now)
+    for d, added, removed in events:
+        if d <= date:
+            break
+        m -= added
+        m |= removed
+    return m
 
 
 def weights_at(i: int, close: pd.DataFrame, sma: pd.DataFrame, mom: pd.DataFrame, vol: pd.DataFrame,
@@ -80,7 +138,7 @@ def weights_at(i: int, close: pd.DataFrame, sma: pd.DataFrame, mom: pd.DataFrame
     return out
 
 
-def run(data: dict[str, pd.DataFrame], spy: pd.Series) -> pd.DataFrame:
+def run(data: dict[str, pd.DataFrame], spy: pd.Series, member=None) -> pd.DataFrame:
     close = pd.DataFrame({t: d["close"] for t, d in data.items()})
     close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
     close = close[~close.index.duplicated()].sort_index()
@@ -102,7 +160,12 @@ def run(data: dict[str, pd.DataFrame], spy: pd.Series) -> pd.DataFrame:
     held = {n: pd.Series(0.0, index=close.columns) for n in names}
     for k, d in enumerate(ends[:-1]):
         i, j = pos[d], pos[ends[k + 1]]
-        ws = weights_at(i, close, sma, mom, vol, bool(mkt.iloc[i]))
+        cl = close
+        if member is not None:                      # only stocks that were in the index on that day
+            allowed = member(close.index[i])
+            cl = close.copy()
+            cl.iloc[i] = close.iloc[i].where(close.columns.isin(list(allowed)))
+        ws = weights_at(i, cl, sma, mom, vol, bool(mkt.iloc[i]))
         for n in names:
             w = ws[n].fillna(0)
             cost = (w - held[n]).abs().sum() * FEE
@@ -137,9 +200,12 @@ def main() -> None:
     markets, spy = load(demo)
     rows = []
     for mk, data in markets.items():
+        member = None
+        if isinstance(data, tuple):
+            data, member = data
         if len(data) < 40:
             continue
-        df = run(data, spy)
+        df = run(data, spy, member)
         n = len(df)
         cuts = {"A": df.iloc[: n // 2], "B": df.iloc[n // 2: 3 * n // 4], "C": df.iloc[3 * n // 4:], "ALL": df}
         for strat in df.columns:
