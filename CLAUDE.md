@@ -90,6 +90,10 @@ sources may hold the same coin at the same time.
 `agree`); no trading effect. Judge after 50+ closed trades via the BOOK lines of "Diagnose paper test".
 
 ## Lessons that must not be lost
+- Missing price data (16 Dec 2026): EVAA is not on Binance, so `bars_since` returned nothing and the 5% stop of a
+  Miloslavski long was never checked; it closed at the 7-day limit at -98% (-190.88 USD, -19.6R), most of the crypto
+  account's loss. Fixed: KuCoin 5m candles as fallback (`kucoin_bars`), and without any bars the stop is checked on
+  the live price. Never assume a coin's data source; a trade must always be able to see its stop.
 - Live bug (Nov 2026): the 200-day EXPONENTIAL average depended on how much history Yahoo returned, so it flipped
   between scans and created ~20 fake trades. Daily rules must use stable inputs and decide once per daily bar
   (`entry_bar`, `last_exit_bar` in `paper.py`). Never sell on the purchase bar or rebuy on the sale bar.

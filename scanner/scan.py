@@ -342,23 +342,52 @@ def live_price(symbol: str, kind: str) -> float | None:
         return None
 
 
+def kucoin_bars(symbol: str, since: datetime, now: datetime) -> pd.DataFrame:
+    """5-minute candles from KuCoin for coins Binance does not list (Dec 2026: an EVAA trade never saw its stop)."""
+    base = symbol[:-4] if symbol.endswith("USDT") else symbol
+    rows, end = [], int(now.timestamp())
+    begin = int(since.timestamp())
+    for _ in range(8):                                        # 1,500 bars (about 5 days) per call
+        data = get_json("https://api.kucoin.com/api/v1/market/candles",
+                        {"type": "5min", "symbol": f"{base}-USDT", "startAt": begin, "endAt": end}).get("data") or []
+        if not data:
+            break
+        rows.extend(data)
+        oldest = min(int(r[0]) for r in data)
+        if len(data) < 1500 or oldest <= begin:
+            break
+        end = oldest - 1
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame([[int(r[0]), r[1], r[3], r[4], r[2]] for r in rows],       # time, open, high, low, close
+                      columns=["time", "open", "high", "low", "close"]).drop_duplicates("time")
+    df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
+    return df.set_index("time").sort_index().astype(float)
+
+
 def bars_since(symbol: str, kind: str, since: datetime) -> pd.DataFrame:
     """Closed 5-minute bars that started at or after `since`."""
     now = datetime.now(UTC)
     if kind == "crypto":
         frames, start = [], int(since.timestamp() * 1000)
-        for _ in range(10):                                   # up to ~35 days of 5m bars
-            rows = get_json("https://data-api.binance.vision/api/v3/klines",
-                            {"symbol": symbol, "interval": "5m", "startTime": start, "limit": 1000})
-            if not rows:
-                break
-            frames.extend(rows)
-            if len(rows) < 1000:
-                break
-            start = rows[-1][0] + 1
-        df = pd.DataFrame([r[:5] for r in frames], columns=["time", "open", "high", "low", "close"])
-        df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
-        df = df.set_index("time").astype(float)
+        try:
+            for _ in range(10):                               # up to ~35 days of 5m bars
+                rows = get_json("https://data-api.binance.vision/api/v3/klines",
+                                {"symbol": symbol, "interval": "5m", "startTime": start, "limit": 1000})
+                if not rows:
+                    break
+                frames.extend(rows)
+                if len(rows) < 1000:
+                    break
+                start = rows[-1][0] + 1
+        except Exception:
+            frames = []
+        if frames:
+            df = pd.DataFrame([r[:5] for r in frames], columns=["time", "open", "high", "low", "close"])
+            df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
+            df = df.set_index("time").astype(float)
+        else:                                                 # not on Binance (e.g. EVAA): KuCoin 5m candles
+            df = kucoin_bars(symbol, since, now)
     else:
         import yfinance as yf
         period = "5d" if now - since < timedelta(days=4) else "60d"

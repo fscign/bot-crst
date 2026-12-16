@@ -284,12 +284,23 @@ def update_open(state: dict, labels: dict, cfg: dict, bars_since, price_now, t: 
     closed, still = [], []
     for tr in state["open"]:
         exit_ = None
+        got_bars = False
         try:
             bars = bars_since(tr["symbol"], tr["kind"], parse(tr["checked"]))
             if bars is not None and len(bars):
+                got_bars = True
                 exit_ = replay(state, tr, bars, cfg)
         except Exception as e:  # data problem: keep the trade, try again next scan
             print(f"   paper: no bars for {tr['symbol']}: {e}")
+        if exit_ is None and not got_bars and not tr.get("pending") and tr.get("stop"):
+            # no price bars at all: still respect the stop using the current price (Dec 2026: an EVAA long
+            # without bars lost 98% because its 5% stop was never checked)
+            px = price_now(tr["symbol"], tr["kind"])
+            if px:
+                tr["last"] = px
+                side = 1 if tr["side"] == "long" else -1
+                if (px - tr["stop"]) * side <= 0:
+                    exit_ = ("stop (checked on the live price, no bar data)", px, t)
         if exit_ is None:
             lab = labels.get((tr["symbol"], tr["tf"]))
             side = 1 if tr["side"] == "long" else -1

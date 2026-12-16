@@ -213,4 +213,21 @@ assert paper.stake_mult(st, "Telegram: Bad") == 0.0 and paper.stake_mult(st, "Te
 st["adaptive"] = False
 assert paper.stake_mult(st, "Telegram: Bad") == 1.0
 
+# no price bars at all (coin not on Binance): the stop is still checked on the live price
+from datetime import datetime as _dt, timezone as _tz
+_t = _dt(2026, 12, 3, tzinfo=_tz.utc)
+_tr = {"id": "x1", "symbol": "EVAAUSDT", "name": "EVAA", "kind": "crypto", "tf": "tg", "side": "long", "rule": "Ch post 1",
+       "label": "", "opened": "2026-12-02T22:00:00Z", "checked": "2026-12-02T22:00:00Z", "entry": 18.7, "last": 18.7,
+       "notional": 100.0, "size0": 100.0, "margin": 100.0, "lev": 1, "risk": 5.0, "fee_pct": 0.05, "stop": 17.77,
+       "banked": 0.0, "until": "2026-12-09T22:00:00Z", "flip_exit": False}
+_st = paper.fresh_state({"start_balance": 1000})
+_st["open"].append(dict(_tr))
+def _nobars(*a):
+    raise ValueError("Invalid symbol")
+_done = paper.update_open(_st, {}, {"keep_closed": 50}, _nobars, lambda s, k: 17.0, _t)
+assert len(_done) == 1 and _done[0]["reason"].startswith("stop (checked on the live price") and _done[0]["exit"] == 17.0
+_st = paper.fresh_state({"start_balance": 1000})
+_st["open"].append(dict(_tr))
+assert not paper.update_open(_st, {}, {"keep_closed": 50}, _nobars, lambda s, k: 18.0, _t) and _st["open"][0]["last"] == 18.0
+
 print("All paper trading checks passed")
