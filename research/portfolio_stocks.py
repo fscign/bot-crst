@@ -53,17 +53,14 @@ def load(demo: bool) -> tuple[dict[str, pd.DataFrame], pd.Series]:
     eu = {t: d for t, d in data.items() if "." in t}
     out = {"us": us, "eu": eu}
     try:                                            # point-in-time S&P 500 (less survivorship bias)
-        now, events = sp500_membership()
+        hist = sp500_history()
         oldest = pd.Timestamp.now() - pd.DateOffset(years=10)
-        ever = set(now)
-        for d, a, b in events:
-            if d >= oldest:
-                ever |= a | b
+        ever = set().union(*hist[hist.index >= oldest - pd.DateOffset(days=40)])
         pit = scan.yahoo_batch(sorted(ever), "10y", "1d")
         missing = len(ever) - len(pit)
         print(f"S&P 500 point in time: {len(ever)} tickers were members in the last 10 years, "
               f"{len(pit)} with prices ({missing} without, mostly taken over or delisted)", flush=True)
-        out["us_sp500_pit"] = (pit, lambda day: members_on(day, now, events))
+        out["us_sp500_pit"] = (pit, lambda day: members_from_history(day, hist))
     except Exception as e:
         print(f"Point-in-time S&P 500 skipped: {type(e).__name__}: {e}", flush=True)
     return out, spy
@@ -103,6 +100,32 @@ def sp500_membership() -> tuple[set[str], list[tuple[pd.Timestamp, set[str], set
         if isinstance(r[rem_col], str) and r[rem_col].strip():
             b.add(fix(r[rem_col]))
     return now, sorted(((d, a, b) for d, (a, b) in events.items()), key=lambda x: x[0], reverse=True)
+
+
+def sp500_history() -> pd.Series:
+    """date -> set of members, from the open dataset github.com/fja05680/sp500 (all dates since 1996)."""
+    import io
+    import json as _json
+    import urllib.parse
+    import urllib.request
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "research"}),
+                                             timeout=60).read()
+    files = _json.loads(get("https://api.github.com/repos/fja05680/sp500/contents"))
+    names = sorted(f["name"] for f in files if f["name"].startswith("S&P 500 Historical Components")
+                   and f["name"].endswith(".csv"))
+    name = max(names, key=lambda n: pd.to_datetime(n[n.rfind("(") + 1:n.rfind(")")], errors="coerce"))
+    raw = get("https://raw.githubusercontent.com/fja05680/sp500/master/" + urllib.parse.quote(name))
+    df = pd.read_csv(io.BytesIO(raw))
+    df["date"] = pd.to_datetime(df["date"])
+    hist = pd.Series({d: {t.strip().replace(".", "-") for t in str(x).split(",")} for d, x in zip(df["date"], df["tickers"])})
+    print(f"S&P 500 history: {name}, {len(hist)} dates from {hist.index.min().date()} to {hist.index.max().date()}",
+          flush=True)
+    return hist.sort_index()
+
+
+def members_from_history(day: pd.Timestamp, hist: pd.Series) -> set[str]:
+    k = hist.index.searchsorted(day, side="right") - 1
+    return hist.iloc[max(k, 0)]
 
 
 def members_on(date: pd.Timestamp, now: set[str], events) -> set[str]:
