@@ -35,6 +35,7 @@ import signal_bot as sb  # indicators, scoring, news, leverage (shared with the 
 import paper
 import tg_signals
 import live
+import momentum
 import context as ctxmod
 
 HERE = Path(__file__).resolve().parent
@@ -442,6 +443,7 @@ def main() -> None:
     stats = {"crypto": 0, "stocks": 0, "source": "demo" if args.demo else ""}
     fng = None
 
+    daily: dict = {}
     if args.demo:
         crypto, stocks, frames = demo_frames()
         for (s, tf), df in frames.items():
@@ -551,6 +553,37 @@ def main() -> None:
                 print(f"Paper account '{name}' skipped this scan: {e}")
                 if extra_before.get(name):
                     pstate["accounts"][name] = extra_before[name]
+        # Momentum account (research round 5): S&P 500 top 30 by 12-month return, re-picked monthly
+        mcfg = cfg.get("paper", {}).get("momentum")
+        if mcfg and mcfg.get("enabled", True) and not args.demo:
+            try:
+                spy = yahoo_batch(["SPY"], "2y", "1d").get("SPY")
+                spy_close = sb.drop_unfinished(spy, "1d")["close"] if spy is not None else None
+                momentum.add_benchmark(pstate, spy_close)
+                mstate = extra_before.get("momentum")
+                repick = not mstate or mstate.get("month") != datetime.now(UTC).strftime("%Y-%m")
+                members = {}
+                if repick:
+                    try:
+                        members = momentum.sp500_members()
+                    except Exception as e:
+                        print(f"S&P 500 list not loaded ({type(e).__name__}); using the US stock list")
+                        members = {t: n for t, n in names.items() if "." not in t}
+                held = [tr["symbol"] for tr in (mstate or {}).get("open", [])]
+                want = list(members) if repick else held
+                have = {t: daily[t] for t in want if t in daily}
+                extra = [t for t in want if t not in have]
+                if extra:
+                    have.update(yahoo_batch(extra, "2y", "1d"))
+                closes = {t: sb.drop_unfinished(df, "1d")["close"] for t, df in have.items()}
+                label = {**names, **members}
+                pstate["accounts"]["momentum"] = momentum.run(mstate, mcfg, closes, label, spy_close)
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                print(f"Momentum account skipped this scan: {type(e).__name__}: {e}")
+                if extra_before.get("momentum"):
+                    pstate["accounts"]["momentum"] = extra_before["momentum"]
         # Telegram channels: all channels are ONE feed, copied into the account named in telegram.account.
         # Numeric ids are private channels read through the reader account (TG_* secrets); names are public
         # channels read from t.me/s/<name>.

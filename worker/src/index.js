@@ -117,7 +117,7 @@ function tradeNotes(before, now) {
   for (const t of (now.open || []).filter((t) => !seen.has(t.id)).slice(0, 8)) {
     const how = t.pending ? `LIMIT ORDER ${t.side.toUpperCase()} ${t.symbol} at ${fmt(t.limit)}` : `OPENED ${t.side.toUpperCase()} ${t.symbol} (${t.name}) ${t.tf === "tg" ? "" : t.tf + " "}@ ${fmt(t.entry)}`;
     const tgts = (t.targets && t.targets.length) ? `, targets ${t.targets.map(fmt).join(" / ")}` : "";
-    out.push(`${tag} ${how}\n  size ${fmt(t.size0)} USD, risk ${fmt(t.risk)} USD, stop ${fmt(t.stop)}${t.stop_given === false ? " (none posted, default used)" : ""}${tgts}\n  rule: ${t.rule}`);
+    out.push(`${tag} ${how}\n  size ${fmt(t.size0)} USD, risk ${fmt(t.risk)} USD, ${t.stop ? "stop " + fmt(t.stop) : "no stop (sold at the monthly re-pick)"}${t.stop_given === false ? " (none posted, default used)" : ""}${tgts}\n  rule: ${t.rule}`);
   }
   for (const [src, s] of Object.entries(now.sources || {})) {
     const old = ((before.sources || {})[src] || {}).status || "learning";

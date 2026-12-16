@@ -143,7 +143,15 @@
       }
     },
     "title": "Stocks (200-day trend)",
-    "intro": "Holds a stock while it is in a long-term uptrend: buys after two daily closes above its 200-day average, sells after two closes below. Expect about 1 winning trade in 4: many small losses, a few large gains."
+    "intro": "Holds a stock while it is in a long-term uptrend: buys after two daily closes above its 200-day average, sells after two closes below. Expect about 1 winning trade in 4: many small losses, a few large gains.",
+    "momentum": {
+      "enabled": true,
+      "title": "Stocks (momentum, top 30)",
+      "top": 30,
+      "start_balance": 1000,
+      "fee_pct": 0.05,
+      "intro": "Idea from '151 Trading Strategies' (section 3.1), tested in research round 5: once a month, hold the 30 S&P 500 stocks with the best 12-month return (skipping the last month), in equal amounts. In the 2018 to 2026 test it made about 14% a year against 13% for the S&P 500, but not in every period, and with deeper drops. Judge it against the S&P 500 line below, after at least 6 months."
+    }
   },
   "context_note": "Tested on 7 years of crypto trades: only one of these conditions made a consistent difference. Breakout trades opened while Bitcoin was lower than 30 days earlier lost money in every period, so the experimental crypto account waits. Fear & Greed, the S&P 500, the dollar, yields and stablecoin supply did not help reliably. They are shown for information.",
   "telegram": {

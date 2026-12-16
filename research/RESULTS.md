@@ -176,8 +176,8 @@ past members have Yahoo prices, so some bias remains in favour of every strategy
 
 Europe (today's list, so biased): momentum 14.9%, 200-day rule 13.4%, equal weights 11.9%.
 
-**Applied: nothing yet.** Proposal to Aleksandrs: run momentum (top 30 S&P 500 stocks by 12-1 return, monthly) as a
-second paper stock account next to the 200-day rule and judge both against the S&P 500.
+**Applied (16 Dec 2026, Aleksandrs agreed):** a third paper account, "Stocks (momentum, top 30)", runs this rule
+(`scanner/momentum.py`) next to the 200-day account; both are compared with the S&P 500 since their start.
 
 ## What the bot does with this
 - **Stock account:** the 200-day trend rule with 2-day confirmation (simple average), without leverage, total exposure capped at 1.5x the account.

@@ -81,6 +81,11 @@ answers are split into two sources, "IZ signals bot 1h" and "IZ signals bot 4h" 
 record and stake. Channels of one author share a `group` (Miloslavski + 📈), so one coin opens one trade there; other
 sources may hold the same coin at the same time.
 
+3. **Stocks (momentum, top 30)** (added 16 Dec 2026, `scanner/momentum.py`, config `paper.momentum`, state in
+   `accounts.momentum`): once a month, hold the 30 S&P 500 stocks with the best 12-month return skipping the last
+   month, equal amounts, no stops, sold when they leave the top 30. From research round 5 ("151 Trading Strategies"
+   3.1). Both stock accounts show "Since the start: this account x%, S&P 500 y%" (`benchmark`). Judge after 6+ months.
+
 **Order book experiment (7 Dec 2026):** every new crypto paper trade stores a Kraken order book snapshot (`book`,
 `agree`); no trading effect. Judge after 50+ closed trades via the BOOK lines of "Diagnose paper test".
 
@@ -95,7 +100,7 @@ sources may hold the same coin at the same time.
 - Aleksandrs wants a profitable, smart bot; be honest that nothing here has been shown to beat an index fund.
 
 ## Working on it
-- `python tests/test_paper.py`, `python tests/test_tg.py` and `python tests/test_live.py` after every change (no network).
+- `python tests/test_paper.py`, `test_tg.py`, `test_live.py` and `test_momentum.py` after every change (no network).
 - `python scanner/scan.py --demo` runs offline on random data. `cd worker && npx wrangler dev --local` (needs
   `worker/.dev.vars` with `INGEST_TOKEN` and `DASH_PASSWORD`) serves the dashboard locally. Delete `data/paper.json`,
   `data/latest.json` and `.wrangler` afterwards.
