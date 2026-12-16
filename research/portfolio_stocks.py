@@ -78,13 +78,20 @@ def sp500_membership() -> tuple[set[str], list[tuple[pd.Timestamp, set[str], set
     html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
     tables = pd.read_html(io.StringIO(html))
     fix = lambda t: str(t).strip().replace(".", "-")
-    now = {fix(t) for t in tables[0]["Symbol"]}
-    ch = tables[1]
-    ch.columns = [" ".join(str(x) for x in c if "Unnamed" not in str(x)).strip() if isinstance(c, tuple) else str(c)
-                  for c in ch.columns]
-    date_col = [c for c in ch.columns if "Date" in c][0]
-    add_col = [c for c in ch.columns if c.startswith("Added") and "Ticker" in c][0]
-    rem_col = [c for c in ch.columns if c.startswith("Removed") and "Ticker" in c][0]
+    flat = lambda cols: [" ".join(str(x) for x in c if "Unnamed" not in str(x)).strip() if isinstance(c, tuple)
+                         else str(c) for c in cols]
+    for t in tables:
+        t.columns = flat(t.columns)
+    print("Wikipedia tables:", [list(t.columns)[:6] for t in tables[:4]], flush=True)
+    cur = next(t for t in tables if any(c.strip() in ("Symbol", "Ticker", "Ticker symbol") for c in t.columns))
+    sym = next(c for c in cur.columns if c.strip() in ("Symbol", "Ticker", "Ticker symbol"))
+    now = {fix(t) for t in cur[sym]}
+    ch = next(t for t in tables if any("Added" in c for c in t.columns) and any("Removed" in c for c in t.columns))
+    date_col = next(c for c in ch.columns if "Date" in c or "date" in c)
+    pick = lambda word: next((c for c in ch.columns if word in c and ("Ticker" in c or "Symbol" in c)),
+                             next(c for c in ch.columns if word in c))
+    add_col, rem_col = pick("Added"), pick("Removed")
+    print(f"S&P 500 now: {len(now)} members; changes table columns: {list(ch.columns)}", flush=True)
     events: dict[pd.Timestamp, tuple[set, set]] = {}
     for _, r in ch.iterrows():
         d = pd.to_datetime(r[date_col], errors="coerce")
