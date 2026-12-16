@@ -90,6 +90,8 @@ sources may hold the same coin at the same time.
   (`entry_bar`, `last_exit_bar` in `paper.py`). Never sell on the purchase bar or rebuy on the sale bar.
 - Test new rules in `research/`: choose on older data, judge on the latest quarter, compare with random entries using
   the same exit, measure profit per day held. Two earlier "winners" failed exactly these checks. No rule predicts crypto.
+- Stock tests on today's stock list are badly flattered (survivorship): momentum showed +54% a year on it and +14% on
+  the point-in-time S&P 500 (round 5, `research/portfolio_stocks.py`). Test stock portfolios on `us_sp500_pit`.
 - Aleksandrs wants a profitable, smart bot; be honest that nothing here has been shown to beat an index fund.
 
 ## Working on it

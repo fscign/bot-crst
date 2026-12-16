@@ -141,6 +141,44 @@ period in both markets: US +0.64R, +0.60R, +0.45R per trade (old rule +0.23R, +0
 view, so it is less proven than the earlier holdout results, but it is consistent everywhere and matches the live problem.
 Even so, about 3 of 4 trades are expected to lose: a run of losses is normal for this rule; 1 in 39 was not.
 
+## Stocks, round 5: ideas from "151 Trading Strategies" (16 Dec 2026)
+
+Aleksandrs shared Kakushadze & Serur, "151 Trading Strategies" (2018), and a Python companion paper (options only, not
+relevant). Most of the book is options, bonds, FX and other assets we do not trade. Its crypto chapter offers neural
+networks and sentiment classifiers on 15-minute bars and itself warns about over-fitting; our rounds 2 and 3 already
+covered trend, breakout, dip and "recent winners" rules for crypto. New for us were the stock ideas, tested in
+`research/portfolio_stocks.py` (file `portfolio_stocks.csv`): monthly long-only portfolios, 0.05% cost per side, about
+9 years, three periods (A oldest half, B next quarter, C latest quarter).
+
+**First run, on today's stock list: momentum looked like +54% a year. That was survivorship bias.** Today's list holds
+the companies that became big by rising, and momentum buys exactly those. Re-run on the **point-in-time S&P 500**
+(only stocks that were members on that day; history from the open dataset github.com/fja05680/sp500; 606 of 721
+past members have Yahoo prices, so some bias remains in favour of every strategy):
+
+| Strategy (book section) | A | B | C | Whole period | Worst drop |
+|---|---|---|---|---|---|
+| S&P 500 index fund (SPY) | 9.7% | 21.5% | 11.5% | **13.0%** | -33.7% |
+| All members, equal weights | 8.7% | 16.5% | 9.4% | 10.8% | -39.6% |
+| Above their 200-day average (our rule as a portfolio, 3.11) | 9.5% | 14.8% | 9.3% | 10.7% | -35.1% |
+| 30 best 12-month momentum, skip last month (3.1) | 6.9% | 21.0% | 22.8% | **14.2%** | -37.4% |
+| Momentum, only above own 200-day average (4.1.1) | 5.0% | 18.0% | 22.3% | 12.3% | -38.9% |
+| Momentum, weights 1/volatility (10.4) | 5.4% | 22.3% | 17.7% | 12.5% | -38.1% |
+| Momentum, cash while SPY is below its 200-day ("dual momentum", 4.1.2) | 1.9% | 3.9% | 3.8% | 2.8% | -35.7% |
+| 30 lowest-volatility stocks (3.4) | 10.0% | 12.3% | 4.2% | 9.1% | -33.3% |
+
+1. **Our 200-day rule earns about what an equal-weight basket earns and less than the index fund** (10.7% vs 13.0%).
+2. **Momentum is the only idea above the index over the whole period (+1.2 points a year), but not in every period:**
+   behind in A, level in B, far ahead in C (the AI-stock rally). Drops are deeper. With the remaining bias this is not
+   proof; the long academic record for momentum (Jegadeesh and Titman 1993 and many since) is the stronger argument.
+3. **A market filter (cash while the S&P 500 is below its 200-day average) hurt badly** in this period of fast
+   rebounds (2018, 2020, 2023): it sat in cash for the recoveries. Same for the 200-day rule with that filter.
+4. **Low volatility and 1/volatility weights did not add return** here.
+
+Europe (today's list, so biased): momentum 14.9%, 200-day rule 13.4%, equal weights 11.9%.
+
+**Applied: nothing yet.** Proposal to Aleksandrs: run momentum (top 30 S&P 500 stocks by 12-1 return, monthly) as a
+second paper stock account next to the 200-day rule and judge both against the S&P 500.
+
 ## What the bot does with this
 - **Stock account:** the 200-day trend rule with 2-day confirmation (simple average), without leverage, total exposure capped at 1.5x the account.
 - **Telegram accounts:** one per channel listed in `scanner/config.json` (`telegram.channels`), copying its signals.
