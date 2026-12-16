@@ -85,6 +85,8 @@ sources may hold the same coin at the same time.
    `accounts.momentum`): once a month, hold the 30 S&P 500 stocks with the best 12-month return skipping the last
    month, equal amounts, no stops, sold when they leave the top 30. From research round 5 ("151 Trading Strategies"
    3.1). Both stock accounts show "Since the start: this account x%, S&P 500 y%" (`benchmark`). Judge after 6+ months.
+   Decided 16 Dec 2026: if it is ahead of the S&P 500 after about 6 months, copy it to Kraken **xStocks** (tokenized US
+   stocks, tradable through Kraken's SPOT API; needs a second, spot-only key). Aleksandrs will add money for it.
 
 **Order book experiment (7 Dec 2026):** every new crypto paper trade stores a Kraken order book snapshot (`book`,
 `agree`); no trading effect. Judge after 50+ closed trades via the BOOK lines of "Diagnose paper test".
