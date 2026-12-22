@@ -464,15 +464,16 @@ def _handle_post(state: dict, post: dict, chan: str, cfg: dict, price_now, t: da
         log["result"] = f"closed {len(hits)} trade(s)" if hits else "nothing open to close"
     elif any(tr["symbol"] == sig["symbol"] and tr.get("group", group) == group for tr in state["open"]):
         log["result"] = "already holding this coin from this source (or posted in both channels)"
-    elif paper.stake_mult(state, "Telegram: " + chan) <= 0:
-        s = state["sources"]["Telegram: " + chan]
-        log["result"] = f"source paused: average {s['avg_r']:+.2f}R over {s['n']} trades"
+    elif paper.stake_mult(state, "Telegram: " + chan, sig.get("side")) <= 0:
+        key, s = paper.stake_entry(state, "Telegram: " + chan, sig.get("side"))
+        what = "source" if key == "Telegram: " + chan else f"{sig.get('side')}s from this source"
+        log["result"] = f"{what} paused: average {s['avg_r']:+.2f}R over {s['n']} trades"
     else:
         price = price_now(sig["symbol"], "crypto")
         if not price:
             log["result"] = "no Binance spot price for this coin"
         else:
-            mult = paper.stake_mult(state, "Telegram: " + chan)
+            mult = paper.stake_mult(state, "Telegram: " + chan, sig.get("side"))
             tr, msg = open_trade(state, sig, {**post, "id": post["id"]},
                                  {**cfg, "display": chan, "risk_pct": cfg["risk_pct"] * mult}, price, t)
             if tr is not None:

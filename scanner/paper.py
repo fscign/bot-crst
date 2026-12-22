@@ -158,7 +158,7 @@ def open_new(state: dict, items: list[dict], cfg: dict, price_now, t: datetime, 
         stop_dist = rule.get("stop_atr", cfg["stop_atr"]) * atr
         if not (price > 0 and stop_dist > 0):
             continue
-        mult = stake_mult(state, rule["name"])
+        mult = stake_mult(state, rule["name"], rule["side"])
         if mult <= 0:
             continue                                      # this source is paused by its own track record
         risk_money = equity * rule["risk_pct"] * mult / 100
@@ -357,7 +357,10 @@ def source_table(state: dict, cfg: dict) -> dict:
     a = {**ADAPT, **cfg.get("adaptive_settings", {})}
     by: dict[str, list[float]] = {}
     for t in state.get("closed", []):
-        by.setdefault(source_of(t), []).append(float(t.get("r") or 0))
+        r = float(t.get("r") or 0)
+        by.setdefault(source_of(t), []).append(r)
+        if t.get("side") in ("long", "short"):              # each direction also learns on its own (22 Dec 2026)
+            by.setdefault(f"{source_of(t)}{SIDE_SEP}{t['side']}", []).append(r)
     out = {}
     for k, rs in by.items():
         n, total = len(rs), sum(rs)
@@ -373,10 +376,28 @@ def source_table(state: dict, cfg: dict) -> dict:
     return out
 
 
-def stake_mult(state: dict, source: str) -> float:
+SIDE_SEP = " · "
+
+
+def stake_entry(state: dict, source: str, side: str | None = None) -> tuple[str, dict]:
+    """The record that decides the stake: the source's longs or shorts on their own once that direction has 20
+    closed trades (Dec 2026: IZ 1h longs lost -7.8R while its shorts were about even), else the whole source."""
+    srcs = state.get("sources", {})
+    whole = srcs.get(source, {})
+    if side:
+        key = f"{source}{SIDE_SEP}{side}"
+        e = srcs.get(key)
+        if e and e.get("n", 0) >= ADAPT["min_trades"]:
+            if whole.get("status") == "paused" and e.get("avg_r", 0) < 0:
+                return source, whole                # a paused source restarts only a direction that makes money
+            return key, e
+    return source, whole
+
+
+def stake_mult(state: dict, source: str, side: str | None = None) -> float:
     if not state.get("adaptive"):
         return 1.0
-    return state.get("sources", {}).get(source, {}).get("mult", 1.0)
+    return stake_entry(state, source, side)[1].get("mult", 1.0)
 
 
 def rules_text(cfg: dict) -> list[str]:
@@ -417,7 +438,9 @@ def rules_text(cfg: dict) -> list[str]:
         out.append("Learning which sources to trust: every source (each Telegram channel, each bot rule) starts at the "
                    "normal stake. After 20 closed trades its stake follows its record, from 0.25x to 2x, with the average "
                    "pulled toward zero as if it had 20 extra break-even trades, so a lucky or unlucky streak barely moves "
-                   "it. After 30+ trades with a clearly losing record (about -0.25R per trade or worse) it is paused.")
+                   "it. After 30+ trades with a clearly losing record (about -0.25R per trade or worse) it is paused. Longs and "
+                   "shorts of each source also learn on their own: once one direction has 20 closed trades, its own "
+                   "record sets its stake, so a source can keep trading the direction that works.")
     out.append(f"No leverage per position. All open positions together are capped at {cfg['max_exposure']}x the "
                f"account, one position at {cfg['max_position_pct']}% of it. One open trade per asset.")
     out.append(("Also closes when the signal flips to SELL. " if flips else "")

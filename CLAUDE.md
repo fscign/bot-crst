@@ -71,7 +71,12 @@ The crypto account has `"adaptive": true`: `paper.source_table()` scores every s
 "Telegram: <name>", and each bot rule) from its closed trades and scales its risk per trade. Nothing changes before 20
 closed trades; then multiplier = 1 + 4 x (sum of R / (n + 20)), between 0.25x and 2x; paused after 30+ trades if that
 shrunk average is -0.15 or worse. The dashboard shows "Stake now" per source; Telegram announces status changes.
-Aleksandrs asked for a bot that keeps learning; this is the deliberate, slow form of it. Do not replace it with
+Aleksandrs asked for a bot that keeps learning; this is the deliberate, slow form of it.
+Since 22 Dec 2026 longs and shorts of each source also have their own record (`source · long/short` in `sources`,
+`paper.stake_entry`): once a direction has 20 closed trades, its own record sets its stake; a paused source restarts
+only a direction whose own average is positive. Reason: IZ 1h longs -7.8R vs shorts -1.6R; channel shorts positive,
+longs losing. Planned next (Notion, after more data): when to trust a source (market regime), then a trade filter
+model once there are 200+ closed trades, switched on only if it wins on trades it was not trained on. Do not replace it with
 fast-adapting models that chase recent results. Third source added: @IZ_signals_bot (a bot chat, read by @username).
 
 **@IZ_signals_bot answers on request.** It shows buttons (BTC / ETH / SOL, 15m / 1h / 4h, the selected timeframe

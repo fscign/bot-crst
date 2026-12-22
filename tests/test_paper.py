@@ -230,4 +230,16 @@ _st = paper.fresh_state({"start_balance": 1000})
 _st["open"].append(dict(_tr))
 assert not paper.update_open(_st, {}, {"keep_closed": 50}, _nobars, lambda s, k: 18.0, _t) and _st["open"][0]["last"] == 18.0
 
+# longs and shorts of a source learn on their own once a direction has 20 trades
+def closed_s(src, r, side):
+    return {"tf": "tg", "rule": f"{src} post 1", "r": r, "side": side}
+st = {"adaptive": True, "closed": [closed_s("IZ", -0.65, "long") for _ in range(25)]
+      + [closed_s("IZ", 0.1, "short") for _ in range(25)] + [closed_s("New", -1.0, "long") for _ in range(10)]}
+st["sources"] = paper.source_table(st, {})
+assert st["sources"]["Telegram: IZ"]["status"] == "paused"                 # whole source: 50 trades, losing
+assert paper.stake_mult(st, "Telegram: IZ", "long") == 0.0                 # longs paused on their own record too
+assert paper.stake_mult(st, "Telegram: IZ", "short") == round(1 + 2.5 / 45 * 4, 2)   # shorts keep trading
+assert paper.stake_mult(st, "Telegram: IZ") == 0.0 and paper.stake_mult(st, "Telegram: New", "long") == 1.0
+assert paper.stake_entry(st, "Telegram: New", "long")[0] == "Telegram: New"  # under 20: the whole source decides
+
 print("All paper trading checks passed")
