@@ -109,7 +109,7 @@ def until_start(text, now):
 
 
 def book_name(key):
-    return CFG["my_books"].get(key, key)
+    return CFG["my_books"].get(key) or CFG.get("test_books", {}).get(key, key)
 
 
 def describe(a, now):
@@ -267,7 +267,7 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
             rows.append(row)
             alerts += values + arbs
         E.add_trend(alerts, rows, (board.get(league) or {}).get("rows", []))
-        board[league] = {"scanned": E.iso(now), "rows": rows, "alerts": alerts}
+        board[league] = {"scanned": E.iso(now), "rows": rows, "alerts": [a for a in alerts if not a.get("test")]}
         last_scan[league] = E.iso(now)
         fresh_alerts += alerts
         E.paper_update_close(paper, rows, now)
@@ -284,7 +284,8 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
 
     # 5. paper bets and Telegram for what is new
     placed = E.paper_place(paper, fresh_alerts)
-    new = [a for a in fresh_alerts if a["key"] not in seen]
+    test_placed = sum(1 for b in placed if b.get("test"))
+    new = [a for a in fresh_alerts if a["key"] not in seen and not a.get("test")]   # test-only books never alert
     for a in new:
         seen[a["key"]] = a["start"]
     seen = {k: v for k, v in seen.items() if E.parse_time(v) > now - timedelta(days=1)}
@@ -304,14 +305,14 @@ def run(now, fetch_sports, fetch_events, fetch_odds, fetch_scores, remaining_hin
         updated=E.iso(now), board=board, last_scan=last_scan, seen=seen, paper=paper,
         summary=E.paper_summary(paper),
         quota={"remaining": remaining, "monthly": CFG["monthly_credits"], "runs_per_day": CFG["runs_per_day"]},
-        config={k: CFG[k] for k in ("currency", "timezone", "my_books", "book_notes", "manual_books", "min_edge", "min_edge_consensus",
+        config={k: CFG[k] for k in ("currency", "timezone", "my_books", "test_books", "book_notes", "manual_books", "min_edge", "min_edge_consensus",
                                     "max_edge", "min_odds", "max_odds", "kelly_fraction", "max_stake_pct")},
         leagues_with_games=[c[0] for c in candidates], scanned_now=chosen,
     )
     save_state(state)
     print_paper_report(paper, state["summary"])
     print_fair_board(board, now)
-    print(f"{len(fresh_alerts)} alert(s) in this scan, {len(new)} new, {len(placed)} paper bet(s) placed, {len(settled)} settled")
+    print(f"{len(fresh_alerts)} alert(s) in this scan, {len(new)} new, {len(placed)} paper bet(s) placed ({test_placed} test-only), {len(settled)} settled")
     return state
 
 

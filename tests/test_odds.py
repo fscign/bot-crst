@@ -298,6 +298,21 @@ def test_budget():
     assert remaining >= 0 and scans > 450, (remaining, scans)
 
 
+def test_test_books():
+    """Test-only bookmakers give paper bets but never alerts, arbitrage or price-table entries."""
+    uni = book("unibet_se", {"Arsenal": 2.20, "Draw": 3.3, "Chelsea": 3.5})
+    row, values, arbs = E.analyse(event(book("pinnacle", PIN), uni), CFG, NOW, 1000)
+    assert len(values) == 1 and values[0]["book"] == "unibet_se" and values[0]["test"]
+    assert all("unibet_se" not in o["prices"] for m in row["markets"] for o in m["outcomes"]), "not in the price table"
+    assert arbs == []
+    paper = E.new_paper(CFG, NOW)
+    assert E.paper_place(paper, values)[0].get("test")
+    cool = book("coolbet", {"Arsenal": 2.18, "Draw": 3.3, "Chelsea": 3.5})
+    _, values, _ = E.analyse(event(book("pinnacle", PIN), cool, uni), CFG, NOW, 1000)
+    placed = E.paper_place(E.new_paper(CFG, NOW), values)
+    assert len(placed) == 1 and placed[0]["book"] == "coolbet", "a real bookmaker comes first for the same outcome"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

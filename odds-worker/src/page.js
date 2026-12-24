@@ -62,7 +62,7 @@ function app() {
   const tz = () => (S && S.config && S.config.timezone) || "Europe/Tallinn";
   const when = (t) => new Date(t).toLocaleString("en-GB", { timeZone: tz(), weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const ago = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
-  const book = (k) => esc((S.config.my_books || {})[k] || k);
+  const book = (k) => esc((S.config.my_books || {})[k] || (S.config.test_books || {})[k] || k);
   const market = (m) => (m === "h2h" ? "" : " (" + esc(m) + ")");
   const upcoming = (x) => new Date(x.start) > Date.now();
 
@@ -155,7 +155,7 @@ function app() {
     const all = [...P.settled, ...P.open];
     if (all.length < 5) return "";
     const bucket = (e) => (e < 0.05 ? "3-5%" : e < 0.08 ? "5-8%" : "8%+");
-    const groups = [["Bookmaker", (b) => (S.config.my_books || {})[b.book] || b.book], ["League", (b) => b.league],
+    const groups = [["Bookmaker", (b) => (S.config.my_books || {})[b.book] || (S.config.test_books || {})[b.book] || b.book], ["League", (b) => b.league],
       ["Edge at alert", (b) => bucket(b.edge)], ["Fair price from", (b) => (b.sharp === false ? "Market consensus" : "Sharp (Pinnacle / exchange)")],
       ["Fair price before the alert", (b) => ({ toward: "Moving toward the bet", away: "Moving away", flat: "Not moving" })[b.trend] || "First scan of the game"]];
     let h = '<div class="card"><h2>What is working</h2><p class="note" style="margin:0 0 10px">Small groups (under 30 bets) are mostly noise. Look for groups whose closing line value stays above zero as they grow.</p><div class="scroll"><table><tr><th>Group</th><th></th><th class="num">Bets</th><th class="num">Avg closing line value</th><th class="num">Beat the close</th><th class="num">Settled</th><th class="num">Profit</th><th class="num">Return</th></tr>';

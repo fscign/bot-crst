@@ -135,7 +135,7 @@ def consensus(group, cfg, now):
     """Median fair probability across every other bookmaker in the feed. Weaker than a sharp
     price (soft books copy each other), so it is only a fallback, with a higher bar."""
     names = group["outcomes"]
-    skip = set(cfg["my_books"]) | set(cfg["sharp_books"]) | set(cfg["exchange_books"])
+    skip = set(cfg["my_books"]) | set(cfg.get("test_books", {})) | set(cfg["sharp_books"]) | set(cfg["exchange_books"])
     per = []
     for book, prices in group["books"].items():
         if book in skip or set(prices) != set(names) or not fresh(group["updated"].get(book), now, cfg):
@@ -213,6 +213,7 @@ def analyse(event, cfg, now, bankroll):
     values, arbs = [], []
     bettable = start - now >= timedelta(minutes=cfg["min_minutes_to_start"])
     mine = list(cfg["my_books"])
+    test = list(cfg.get("test_books", {}))   # paper test only: no alerts, not in the price table
     for gkey in sorted(groups, key=lambda k: (k != "h2h", k)):
         g = groups[gkey]
         names = g["outcomes"]
@@ -232,7 +233,8 @@ def analyse(event, cfg, now, bankroll):
             })
             if not (probs and bettable):
                 continue
-            for book, price in prices.items():
+            test_prices = {b: g["books"][b][n] for b in test if set(g["books"].get(b, {})) == set(names)}
+            for book, price in list(prices.items()) + list(test_prices.items()):
                 edge = price * p - 1
                 if edge < fair["min_edge"] or not cfg["min_odds"] <= price <= cfg["max_odds"]:
                     continue
@@ -251,6 +253,7 @@ def analyse(event, cfg, now, bankroll):
                     "sharp": fair["sharp"], "confirmed": len(fair["refs"]) > 1, "rank": rank, "books_n": nbooks,
                     "link": g["links"].get(book, {}).get(n),
                     "stake": kelly_stake(price, p, bankroll * (1 if fair["sharp"] else 0.5), cfg), "found": iso(now),
+                    "test": book in test_prices,
                 })
         row["markets"].append(market)
 
@@ -298,6 +301,8 @@ def paper_place(paper, alerts):
         bet = {f: a[f] for f in ("key", "event", "sport", "league", "home", "away", "start", "market", "outcome",
                                  "book", "odds", "prob", "edge", "stake")}
         bet["sharp"] = a.get("sharp", True)
+        if a.get("test"):
+            bet["test"] = True
         bet["trend"] = a.get("trend")
         bet.update(placed=a["found"], close_fair=a["fair"], clv=round(a["odds"] / a["fair"] - 1, 4))
         paper["open"].append(bet)

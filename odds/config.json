@@ -2,6 +2,8 @@
   "currency": "EUR",
   "timezone": "Europe/Tallinn",
   "my_books": {"coolbet": "Coolbet", "betsson": "Betsson/Betsafe"},
+  "test_books": {"unibet_se": "Unibet.se (test only)"},
+  "test_books_note": "Paper bets only, no Telegram alerts: unibet.ee pays less than unibet.se, so these are for judging the method, not for betting.",
   "book_notes": {
     "betsson": "Price is from Betsson. Betsafe.ee is the same group and usually matches, confirm it there before betting."
   },

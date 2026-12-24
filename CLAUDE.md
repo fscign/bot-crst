@@ -155,6 +155,11 @@ Secrets used: `ODDS_API_KEY`, `INGEST_TOKEN`, `DASH_PASSWORD`, `TG_TOKEN`, `TG_C
 - **Value bet**: one of `my_books` (Coolbet, Betsson as proxy for Betsafe.ee)
   pays 3% to 15% above fair, odds 1.30 to 6.00, both prices refreshed in the last 20 minutes, game at least 10 minutes away.
   Above 15% is treated as a stale or wrong price and dropped.
+- **Test-only bookmakers** (`test_books`, now `unibet_se`, added 24 Dec 2026 at his request): their value bets become
+  paper bets (flag `test`) but never Telegram alerts, dashboard alerts, arbitrage or the price table. Reason: after
+  Unibet left `my_books` on 7 Dec, alerts nearly stopped (43 of the first 47 paper bets were Unibet), so the method had
+  no data. When a real bookmaker and a test one qualify on the same outcome, the real one gets the paper bet.
+  Judge the method on all bets, but judge "can I bet this" on `my_books` only.
 - **Arbitrage**: best prices across `my_books` (at least two different bookmakers) return more than the stake.
 - A bookmaker quoting a different set of outcomes (3-way vs 2-way, common in hockey) is never compared.
 - Outside football, any price list with a "Draw" is a 60-minute (regulation time) market and is ignored: results come
@@ -209,7 +214,7 @@ KHL, DEL, Swiss and Czech hockey. Bookmakers licensed in Estonia but not in the 
 
 ## Working on it
 
-- Run `python tests/test_odds.py` after every change (13 tests, no network) and
+- Run `python tests/test_odds.py` after every change (14 tests, no network) and
   `python odds/scan.py --offline tests/odds_fixture.json` for a dry run that uses no credits; delete `odds/state.json` after.
 - The dashboard page is plain JS built by wrangler, which wraps functions in `__name()`; the page defines `__name`, keep it.
 - Push to `main`; the dashboard deploys by itself. To test a scan, run the "Odds scan" workflow and read its log.
